@@ -36,7 +36,7 @@ class PhoneType extends AbstractTextType
 
         try {
             $phoneNumber = $phoneUtil->parse($value, PhoneNumberUtil::UNKNOWN_REGION);
-        } catch (NumberParseException) {
+        } catch (NumberParseException $e) {
             throw new \UnexpectedValueException($message);
         }
 

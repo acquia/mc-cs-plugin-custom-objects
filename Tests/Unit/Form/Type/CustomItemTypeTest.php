@@ -55,72 +55,73 @@ class CustomItemTypeTest extends TestCase
             ->willReturn($customItem);
 
         $cancelOnclickUrl = "mQuery('form[name=custom_item]').attr('action', \"https:\/\/mautic\/cancel\/url\");";
+        $matcher = $this->exactly(7);
         $this
             ->builder
-            ->expects($this->exactly(7))
-            ->method('add')
-            ->withConsecutive(
-                [
-                    'name',
-                    TextType::class,
-                    [
-                        'label'      => 'custom.item.name.label',
-                        'required'   => true,
-                        'label_attr' => ['class' => 'control-label'],
-                        'attr'       => ['class' => 'form-control'],
+            ->expects($matcher)
+            ->method('add')->willReturnCallback(function (...$parameters) use ($matcher, $customItem, $cancelOnclickUrl) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertEquals('name', $parameters[0]);
+                $this->assertEquals(TextType::class, $parameters[1]);
+                $this->assertEquals([
+                    'label'      => 'custom.item.name.label',
+                    'required'   => true,
+                    'label_attr' => ['class' => 'control-label'],
+                    'attr'       => ['class' => 'form-control'],
+                ], $parameters[2]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertEquals('custom_field_values', $parameters[0]);
+                $this->assertEquals(CollectionType::class, $parameters[1]);
+                $this->assertEquals([
+                    'entry_type'    => CustomFieldValueType::class,
+                    'label'         => false,
+                    'constraints'   => [new Valid()],
+                    'entry_options' => [
+                        'label'      => false,
+                        'customItem' => $customItem,
                     ],
-                ],
-                [
-                    'custom_field_values',
-                    CollectionType::class,
-                    [
-                        'entry_type'    => CustomFieldValueType::class,
-                        'label'         => false,
-                        'constraints'   => [new Valid()],
-                        'entry_options' => [
-                            'label'      => false,
-                            'customItem' => $customItem,
-                        ],
+                ], $parameters[2]);
+            }
+            if ($matcher->numberOfInvocations() === 3) {
+                $this->assertEquals('child_custom_field_values', $parameters[0]);
+                $this->assertEquals(CollectionType::class, $parameters[1]);
+                $this->assertEquals([
+                    'entry_type'    => CustomFieldValueType::class,
+                    'label'         => false,
+                    'constraints'   => [new Valid()],
+                    'entry_options' => [
+                        'label'      => false,
+                        'customItem' => $customItem->getChildCustomItem(),
                     ],
-                ],
-                [
-                    'child_custom_field_values',
-                    CollectionType::class,
-                    [
-                        'entry_type'    => CustomFieldValueType::class,
-                        'label'         => false,
-                        'constraints'   => [new Valid()],
-                        'entry_options' => [
-                            'label'      => false,
-                            'customItem' => $customItem->getChildCustomItem(),
-                        ],
-                    ],
-                ],
-                [
-                    'contact_id',
-                    HiddenType::class,
-                    [
-                        'mapped' => false,
-                        'data'   => null,
-                    ],
-                ],
-                [
-                    'category',
-                    CategoryListType::class,
-                    ['bundle' => 'global'],
-                ],
-                [
-                    'isPublished',
-                    YesNoButtonGroupType::class,
-                ],
-                [
-                    'buttons',
-                    FormButtonsType::class,
-                    [
-                        'cancel_onclick' => $cancelOnclickUrl,
-                    ],
-                ]
-            );
+                ], $parameters[2]);
+            }
+            if ($matcher->numberOfInvocations() === 4) {
+                $this->assertEquals('contact_id', $parameters[0]);
+                $this->assertEquals(HiddenType::class, $parameters[1]);
+                $this->assertEquals([
+                    'mapped' => false,
+                    'data'   => null,
+                ], $parameters[2]);
+            }
+            if ($matcher->numberOfInvocations() === 5) {
+                $this->assertEquals('category', $parameters[0]);
+                $this->assertEquals(CategoryListType::class, $parameters[1]);
+                $this->assertEquals(['bundle' => 'global'], $parameters[2]);
+            }
+            if ($matcher->numberOfInvocations() === 6) {
+                $this->assertEquals('isPublished', $parameters[0]);
+                $this->assertEquals(YesNoButtonGroupType::class, $parameters[1]);
+            }
+            if ($matcher->numberOfInvocations() === 7) {
+                $this->assertEquals('buttons', $parameters[0]);
+                $this->assertEquals(FormButtonsType::class, $parameters[1]);
+                $this->assertEquals([
+                    'cancel_onclick' => $cancelOnclickUrl,
+                ], $parameters[2]);
+            }
+            return $this->builder;
+        });
 
         $this
             ->builder

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MauticPlugin\CustomObjectsBundle\Tests\Unit\EventListener;
 
+use InvalidArgumentException;
 use Mautic\ApiBundle\Event\ApiEntityEvent;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Provider\FilterOperatorProviderInterface;
@@ -20,7 +21,7 @@ use MauticPlugin\CustomObjectsBundle\Model\CustomObjectModel;
 use MauticPlugin\CustomObjectsBundle\Provider\ConfigProvider;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Contracts\Translation\TranslatorInterface;
+use Mautic\CoreBundle\Translation\Translator;
 
 class ApiSubscriberTest extends \PHPUnit\Framework\TestCase
 {
@@ -84,7 +85,7 @@ class ApiSubscriberTest extends \PHPUnit\Framework\TestCase
     /**
      * @return iterable<string[]>
      */
-    public function dataGetCustomObjectsFromContactCreateRequestForUnsupportedApiEndpoint(): iterable
+    public static function dataGetCustomObjectsFromContactCreateRequestForUnsupportedApiEndpoint(): iterable
     {
         foreach (self::CONTROLLER_METHODS as $method) {
             yield ['Mautic\UnknownBundle\Controller\Api\UnknownController::'.$method];
@@ -146,7 +147,7 @@ class ApiSubscriberTest extends \PHPUnit\Framework\TestCase
     /**
      * @return iterable<string[]>
      */
-    public function dataValidateCustomObjectsInContactRequestWhenCustomObjectNotFoundByAlias(): iterable
+    public static function dataValidateCustomObjectsInContactRequestWhenCustomObjectNotFoundByAlias(): iterable
     {
         foreach (self::CONTROLLER_METHODS as $method) {
             yield [self::CONTROLLER_CLASS.'::'.$method];
@@ -253,7 +254,7 @@ class ApiSubscriberTest extends \PHPUnit\Framework\TestCase
             ->method('getEntity')
             ->willReturn(new Lead());
 
-        $this->expectException(\InvalidArgumentException::class);
+        $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionCode(Response::HTTP_BAD_REQUEST);
         $this->apiSubscriber->validateCustomObjectsInContactRequest($this->apiEntityEvent);
     }
@@ -360,13 +361,20 @@ class ApiSubscriberTest extends \PHPUnit\Framework\TestCase
             ->method('setName')
             ->with('Test Item');
 
-        $customItem->expects($this->exactly(2))
+        $matcher = $this->exactly(2);
+        $customItem->expects($matcher)
             ->method('findCustomFieldValueForFieldAlias')
-            ->withConsecutive(['sku'], ['price'])
-            ->will($this->onConsecutiveCalls(
-                $skuValue,
-                $this->throwException(new NotFoundException('Field value for price not found'))
-            ));
+            ->willReturnCallback(function (string $alias) use ($matcher, $skuValue) {
+                if (1 === $matcher->numberOfInvocations()) {
+                    $this->assertSame('sku', $alias);
+
+                    return $skuValue;
+                }
+
+                $this->assertSame('price', $alias);
+
+                throw new NotFoundException('Field value for price not found');
+            });
 
         $customItem->expects($this->once())
             ->method('createNewCustomFieldValueByFieldAlias')
@@ -427,7 +435,7 @@ class ApiSubscriberTest extends \PHPUnit\Framework\TestCase
         $skuField->setAlias('sku');
         $skuField->setTypeObject(
             new TextType(
-                $this->createMock(TranslatorInterface::class),
+                $this->createMock(Translator::class),
                 $this->createMock(FilterOperatorProviderInterface::class)
             )
         );
@@ -435,7 +443,7 @@ class ApiSubscriberTest extends \PHPUnit\Framework\TestCase
         $priceField->setAlias('price');
         $priceField->setTypeObject(
             new IntType(
-                $this->createMock(TranslatorInterface::class),
+                $this->createMock(Translator::class),
                 $this->createMock(FilterOperatorProviderInterface::class)
             )
         );
@@ -454,7 +462,7 @@ class ApiSubscriberTest extends \PHPUnit\Framework\TestCase
             ->method('save')
             ->with($this->callback(function (CustomItem $customItem) {
                 $this->assertSame('Test Item', $customItem->getName());
-                $skuValue   = $customItem->findCustomFieldValueForFieldAlias('sku');
+                $skuValue = $customItem->findCustomFieldValueForFieldAlias('sku');
                 $priceValue = $customItem->findCustomFieldValueForFieldAlias('price');
                 $this->assertSame('d2345f', $skuValue->getValue());
                 $this->assertSame(237, $priceValue->getValue());

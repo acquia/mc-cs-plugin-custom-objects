@@ -17,7 +17,7 @@ use MauticPlugin\CustomObjectsBundle\Provider\SessionProviderFactory;
 use MauticPlugin\CustomObjectsBundle\Repository\CustomItemRepository;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
-use Symfony\Contracts\Translation\TranslatorInterface;
+use Mautic\CoreBundle\Translation\Translator;
 
 class ContactTabSubscriberTest extends TestCase
 {
@@ -37,7 +37,7 @@ class ContactTabSubscriberTest extends TestCase
     private $configProvider;
 
     /**
-     * @var MockObject|TranslatorInterface
+     * @var MockObject|Translator
      */
     private $translator;
 
@@ -68,7 +68,7 @@ class ContactTabSubscriberTest extends TestCase
         $this->customObjectModel       = $this->createMock(CustomObjectModel::class);
         $this->customItemRepository    = $this->createMock(CustomItemRepository::class);
         $this->configProvider          = $this->createMock(ConfigProvider::class);
-        $this->translator              = $this->createMock(TranslatorInterface::class);
+        $this->translator              = $this->createMock(Translator::class);
         $this->customItemRouteProvider = $this->createMock(CustomItemRouteProvider::class);
         $this->customContentEvent      = $this->createMock(CustomContentEvent::class);
         $this->sessionProviderFactory  = $this->createMock(SessionProviderFactory::class);
@@ -131,22 +131,22 @@ class ContactTabSubscriberTest extends TestCase
         $this->customContentEvent->expects($this->once())
             ->method('getVars')
             ->willReturn(['lead' => $contact]);
+        $matcher = $this->exactly(2);
 
-        $this->customContentEvent
-            ->method('addTemplate')
-            ->withConsecutive(
-                [
-                    '@CustomObjects/SubscribedEvents/Tab/link.html.twig',
-                    [
-                        'count' => 13,
-                        'title' => 'Object A',
-                        'tabId' => 'custom-object-555',
-                    ],
-                ],
-                [
-                    '@CustomObjects/SubscribedEvents/Tab/modal.html.twig',
-                ]
-            );
+        $this->customContentEvent->expects($matcher)
+            ->method('addTemplate')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame('@CustomObjects/SubscribedEvents/Tab/link.html.twig', $parameters[0]);
+                $this->assertSame([
+                    'count' => 13,
+                    'title' => 'Object A',
+                    'tabId' => 'custom-object-555',
+                ], $parameters[1]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame('CustomObjectsBundle:SubscribedEvents/Tab:modal.html.php', $parameters[0]);
+            }
+        });
 
         $this->customObjectModel->expects($this->once())
             ->method('getMasterCustomObjects')
@@ -194,17 +194,26 @@ class ContactTabSubscriberTest extends TestCase
             ->method('buildNewRouteWithRedirectToContact')
             ->with(555)
             ->willReturn('new/route');
+        $matcher = $this->exactly(2);
 
-        $this->customItemRouteProvider->expects($this->exactly(2))
-            ->method('buildListRoute')
-            ->withConsecutive(
-                [555, 1, 'contact', 45],
-                [555, 1, 'contact', 45, ['lookup' => 1, 'search' => '']]
-            )
-            ->willReturnOnConsecutiveCalls(
-                'search/route',
-                'link/route'
-            );
+        $this->customItemRouteProvider->expects($matcher)
+            ->method('buildListRoute')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame(555, $parameters[0]);
+                $this->assertSame(1, $parameters[1]);
+                $this->assertSame('contact', $parameters[2]);
+                $this->assertSame(45, $parameters[3]);
+                return 'search/route';
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame(555, $parameters[0]);
+                $this->assertSame(1, $parameters[1]);
+                $this->assertSame('contact', $parameters[2]);
+                $this->assertSame(45, $parameters[3]);
+                $this->assertSame(['lookup' => 1, 'search' => ''], $parameters[4]);
+                return 'link/route';
+            }
+        });
 
         $sessionProvider = $this->createMock(SessionProvider::class);
         $sessionProvider->method('getFilter')->willReturn('Search something');

@@ -5,15 +5,23 @@ declare(strict_types=1);
 namespace MauticPlugin\CustomObjectsBundle\Repository;
 
 use Doctrine\ORM\QueryBuilder;
+use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomItem;
+use MauticPlugin\CustomObjectsBundle\Entity\CustomObject;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomItemXrefContact;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomItemXrefCustomItem;
-use MauticPlugin\CustomObjectsBundle\Entity\CustomObject;
-
-class CustomItemRepository extends CustomCommonRepository
+use Doctrine\Persistence\ManagerRegistry;
+/**
+ * @extends CommonRepository<CustomItem>
+ */
+class CustomItemRepository extends CommonRepository
 {
     use DbalQueryTrait;
+    public function __construct(ManagerRegistry $registry)
+    {
+        parent::__construct($registry, CustomItem::class);
+    }
 
     public function countItemsLinkedToContact(CustomObject $customObject, Lead $contact): int
     {

@@ -10,8 +10,14 @@ use MauticPlugin\CustomObjectsBundle\Provider\CustomFieldTypeProvider;
 
 class CustomFieldFactory
 {
-    public function __construct(private CustomFieldTypeProvider $customFieldTypeProvider)
+    /**
+     * @var CustomFieldTypeProvider
+     */
+    private $customFieldTypeProvider;
+
+    public function __construct(CustomFieldTypeProvider $customFieldTypeProvider)
     {
+        $this->customFieldTypeProvider = $customFieldTypeProvider;
     }
 
     /**

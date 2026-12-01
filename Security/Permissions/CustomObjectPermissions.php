@@ -10,11 +10,26 @@ use MauticPlugin\CustomObjectsBundle\Entity\CustomObject;
 use MauticPlugin\CustomObjectsBundle\Model\CustomObjectModel;
 use MauticPlugin\CustomObjectsBundle\Provider\ConfigProvider;
 use Symfony\Component\Form\FormBuilderInterface;
-use Symfony\Contracts\Translation\TranslatorInterface;
+use Mautic\CoreBundle\Translation\Translator;
 
 class CustomObjectPermissions extends AbstractPermissions
 {
     public const NAME = 'custom_objects';
+
+    /**
+     * @var CustomObjectModel
+     */
+    private $customObjectModel;
+
+    /**
+     * @var ConfigProvider
+     */
+    private $configProvider;
+
+    /**
+     * @var Translator
+     */
+    private $translator;
 
     /**
      * Cached custom objects.
@@ -25,11 +40,15 @@ class CustomObjectPermissions extends AbstractPermissions
 
     public function __construct(
         CoreParametersHelper $coreParametersHelper,
-        private CustomObjectModel $customObjectModel,
-        private ConfigProvider $configProvider,
-        private TranslatorInterface $translator
+        CustomObjectModel $customObjectModel,
+        ConfigProvider $configProvider,
+        Translator $translator
     ) {
         parent::__construct($coreParametersHelper->all());
+
+        $this->customObjectModel = $customObjectModel;
+        $this->configProvider    = $configProvider;
+        $this->translator        = $translator;
     }
 
     /**

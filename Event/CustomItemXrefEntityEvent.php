@@ -9,8 +9,14 @@ use Symfony\Contracts\EventDispatcher\Event;
 
 class CustomItemXrefEntityEvent extends Event
 {
-    public function __construct(private CustomItemXrefInterface $xRef)
+    /**
+     * @var CustomItemXrefInterface
+     */
+    private $xRef;
+
+    public function __construct(CustomItemXrefInterface $xRef)
     {
+        $this->xRef = $xRef;
     }
 
     public function getXref(): CustomItemXrefInterface

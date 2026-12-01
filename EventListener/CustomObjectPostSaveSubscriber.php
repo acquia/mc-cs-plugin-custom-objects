@@ -12,8 +12,14 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 
 class CustomObjectPostSaveSubscriber implements EventSubscriberInterface
 {
-    public function __construct(private CustomObjectModel $customObjectModel)
+    /**
+     * @var CustomObjectModel
+     */
+    private $customObjectModel;
+
+    public function __construct(CustomObjectModel $customObjectModel)
     {
+        $this->customObjectModel = $customObjectModel;
     }
 
     public static function getSubscribedEvents()

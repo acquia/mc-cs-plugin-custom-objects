@@ -15,7 +15,7 @@ use MauticPlugin\CustomObjectsBundle\Provider\SessionProviderFactory;
 use MauticPlugin\CustomObjectsBundle\Repository\CustomItemRepository;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
-use Symfony\Contracts\Translation\TranslatorInterface;
+use Mautic\CoreBundle\Translation\Translator;
 
 class CustomItemTabSubscriberTest extends TestCase
 {
@@ -30,7 +30,7 @@ class CustomItemTabSubscriberTest extends TestCase
     private $customItemRepository;
 
     /**
-     * @var MockObject|TranslatorInterface
+     * @var MockObject|Translator
      */
     private $translator;
 
@@ -70,7 +70,7 @@ class CustomItemTabSubscriberTest extends TestCase
 
         $this->customObjectModel       = $this->createMock(CustomObjectModel::class);
         $this->customItemRepository    = $this->createMock(CustomItemRepository::class);
-        $this->translator              = $this->createMock(TranslatorInterface::class);
+        $this->translator              = $this->createMock(Translator::class);
         $this->customItemRouteProvider = $this->createMock(CustomItemRouteProvider::class);
         $this->customContentEvent      = $this->createMock(CustomContentEvent::class);
         $this->customObject            = $this->createMock(CustomObject::class);
@@ -101,34 +101,41 @@ class CustomItemTabSubscriberTest extends TestCase
         $this->customObject->expects($this->once())
             ->method('getNamePlural')
             ->willReturn('Object A');
+        $matcher = $this->exactly(2);
 
-        $this->customContentEvent
-            ->method('checkContext')
-            ->withConsecutive(
-                ['@CustomObjects/CustomItem/detail.html.twig', 'tabs'],
-                ['@CustomObjects/CustomItem/detail.html.twig', 'tabs.content']
-            )
-            ->willReturnOnConsecutiveCalls(true, false);
+        $this->customContentEvent->expects($matcher)
+            ->method('checkContext')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame('@CustomObjects/CustomItem/details.html.twig', $parameters[0]);
+                $this->assertSame('tabs', $parameters[1]);
+                return true;
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame('@CustomObjects/CustomItem/details.html.twig', $parameters[0]);
+                $this->assertSame('tabs.content', $parameters[1]);
+                return false;
+            }
+        });
 
         $this->customContentEvent->expects($this->once())
             ->method('getVars')
             ->willReturn(['item' => $this->customItem]);
+        $matcher = $this->exactly(2);
 
-        $this->customContentEvent
-            ->method('addTemplate')
-            ->withConsecutive(
-                [
-                    '@CustomObjects/SubscribedEvents/Tab/link.html.twig',
-                    [
-                        'count' => 13,
-                        'title' => 'Object A',
-                        'tabId' => 'custom-object-555',
-                    ],
-                ],
-                [
-                    '@CustomObjects/SubscribedEvents/Tab/modal.html.twig',
-                ]
-            );
+        $this->customContentEvent->expects($matcher)
+            ->method('addTemplate')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame('@CustomObjects/SubscribedEvents/Tab/link.html.twig', $parameters[0]);
+                $this->assertSame([
+                    'count' => 13,
+                    'title' => 'Object A',
+                    'tabId' => 'custom-object-555',
+                ], $parameters[1]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame('CustomObjectsBundle:SubscribedEvents/Tab:modal.html.php', $parameters[0]);
+            }
+        });
 
         $this->customObjectModel->expects($this->once())
             ->method('getMasterCustomObjects')
@@ -154,14 +161,20 @@ class CustomItemTabSubscriberTest extends TestCase
         $this->customItem->expects($this->once())
             ->method('getCustomObject')
             ->willReturn($this->customObject);
+        $matcher = $this->exactly(2);
 
-        $this->customContentEvent
-            ->method('checkContext')
-            ->withConsecutive(
-                ['@CustomObjects/CustomItem/detail.html.twig', 'tabs'],
-                ['@CustomObjects/CustomItem/detail.html.twig', 'tabs.content']
-            )
-            ->willReturn(true, false);
+        $this->customContentEvent->expects($matcher)
+            ->method('checkContext')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame('@CustomObjects/CustomItem/details.html.twig', $parameters[0]);
+                $this->assertSame('tabs', $parameters[1]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame('@CustomObjects/CustomItem/details.html.twig', $parameters[0]);
+                $this->assertSame('tabs.content', $parameters[1]);
+            }
+            return true;
+        });
 
         $this->customContentEvent->expects($this->once())
             ->method('getVars')
@@ -169,7 +182,7 @@ class CustomItemTabSubscriberTest extends TestCase
 
         $this->customContentEvent->expects($this->once())
             ->method('addTemplate')
-            ->with('@CustomObjects/SubscribedEvents/Tab/modal.html.twig');
+            ->with('CustomObjectsBundle:SubscribedEvents/Tab:modal.html.php');
 
         $this->customObjectModel->expects($this->once())
             ->method('getMasterCustomObjects')
@@ -190,14 +203,20 @@ class CustomItemTabSubscriberTest extends TestCase
         $this->customItem->method('getCustomObject')
             ->willReturn($otherCustomObject);
         $this->customObject->method('getId')->willReturn(555);
+        $matcher = $this->exactly(2);
 
-        $this->customContentEvent
-            ->method('checkContext')
-            ->withConsecutive(
-                ['@CustomObjects/CustomItem/detail.html.twig', 'tabs'],
-                ['@CustomObjects/CustomItem/detail.html.twig', 'tabs.content']
-            )
-            ->willReturn(false, true);
+        $this->customContentEvent->expects($matcher)
+            ->method('checkContext')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame('@CustomObjects/CustomItem/details.html.twig', $parameters[0]);
+                $this->assertSame('tabs', $parameters[1]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame('@CustomObjects/CustomItem/details.html.twig', $parameters[0]);
+                $this->assertSame('tabs.content', $parameters[1]);
+            }
+            return false;
+        });
 
         $this->customContentEvent->expects($this->once())
             ->method('getVars')
@@ -212,17 +231,26 @@ class CustomItemTabSubscriberTest extends TestCase
             ->method('buildNewRoute')
             ->with(555)
             ->willReturn('new/route');
+        $matcher = $this->exactly(2);
 
-        $this->customItemRouteProvider->expects($this->exactly(2))
-            ->method('buildListRoute')
-            ->withConsecutive(
-                [555, 1, 'customItem', 45],
-                [555, 1, 'customItem', 45, ['lookup' => 1, 'search' => '']]
-            )
-            ->willReturnOnConsecutiveCalls(
-                'search/route',
-                'link/route'
-            );
+        $this->customItemRouteProvider->expects($matcher)
+            ->method('buildListRoute')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame(555, $parameters[0]);
+                $this->assertSame(1, $parameters[1]);
+                $this->assertSame('customItem', $parameters[2]);
+                $this->assertSame(45, $parameters[3]);
+                return 'search/route';
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame(555, $parameters[0]);
+                $this->assertSame(1, $parameters[1]);
+                $this->assertSame('customItem', $parameters[2]);
+                $this->assertSame(45, $parameters[3]);
+                $this->assertSame(['lookup' => 1, 'search' => ''], $parameters[4]);
+                return 'link/route';
+            }
+        });
 
         $sessionProvider = $this->createMock(SessionProvider::class);
         $sessionProvider->method('getFilter')->willReturn('Search something');
@@ -236,7 +264,7 @@ class CustomItemTabSubscriberTest extends TestCase
         $this->customContentEvent->expects($this->once())
             ->method('addTemplate')
             ->with(
-                '@CustomObjects/SubscribedEvents/Tab/content.html.twig',
+                'CustomObjectsBundle:SubscribedEvents/Tab:content.html.php',
                 [
                     'customObjectId'    => 555,
                     'currentEntityId'   => 45,

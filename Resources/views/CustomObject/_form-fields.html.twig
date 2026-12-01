@@ -1,19 +1,15 @@
-{% set customFields = form.children['customFields'].getIterator().getArrayCopy() %}
+{% set deletedIds = deletedFields|default([]) %}
 
-{% for customField in customFields %}
+{% for customField in form.customFields %}
     {% set customFieldEntity = customField.vars.data %}
-
-    {% if customFieldEntity.getId() not in deletedFields %}
-        {{- include(
-            '@CustomObjects/CustomObject/Form\\Panel\\'~customFieldEntity.getType()~'.html.twig',
-            {
-                'customField': customField,
-                'customObject': customObject,
-                'panelId': panelId ?? null,
-
-            })
-        -}}
+    {% if customFieldEntity and customFieldEntity.getId() not in deletedIds %}
+        {{ include('@CustomObjects/CustomObject/Form/Panel/' ~ customFieldEntity.getType() ~ '.html.twig', {
+            customField: customField,
+            customObject: customObject,
+            panelId: panelId|default(null)
+        }) }}
     {% endif %}
 {% endfor %}
 
-{% do form.children['customFields'].setRendered() %}
+{% do form.customFields.setRendered() %}
+

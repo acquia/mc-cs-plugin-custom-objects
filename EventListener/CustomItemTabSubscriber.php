@@ -13,22 +13,52 @@ use MauticPlugin\CustomObjectsBundle\Provider\CustomItemRouteProvider;
 use MauticPlugin\CustomObjectsBundle\Provider\SessionProviderFactory;
 use MauticPlugin\CustomObjectsBundle\Repository\CustomItemRepository;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
-use Symfony\Contracts\Translation\TranslatorInterface;
+use Mautic\CoreBundle\Translation\Translator;
 
 class CustomItemTabSubscriber implements EventSubscriberInterface
 {
     /**
+     * @var Translator
+     */
+    private $translator;
+
+    /**
+     * @var CustomObjectModel
+     */
+    private $customObjectModel;
+
+    /**
+     * @var CustomItemRepository
+     */
+    private $customItemRepository;
+
+    /**
+     * @var CustomItemRouteProvider
+     */
+    private $customItemRouteProvider;
+
+    /**
      * @var CustomObject[]
      */
-    private array $customObjects = [];
+    private $customObjects = [];
+
+    /**
+     * @var SessionProviderFactory
+     */
+    private $sessionProviderFactory;
 
     public function __construct(
-        private CustomObjectModel $customObjectModel,
-        private CustomItemRepository $customItemRepository,
-        private TranslatorInterface $translator,
-        private CustomItemRouteProvider $customItemRouteProvider,
-        private SessionProviderFactory $sessionProviderFactory
+        CustomObjectModel $customObjectModel,
+        CustomItemRepository $customItemRepository,
+        Translator $translator,
+        CustomItemRouteProvider $customItemRouteProvider,
+        SessionProviderFactory $sessionProviderFactory
     ) {
+        $this->customObjectModel       = $customObjectModel;
+        $this->customItemRepository    = $customItemRepository;
+        $this->translator              = $translator;
+        $this->customItemRouteProvider = $customItemRouteProvider;
+        $this->sessionProviderFactory  = $sessionProviderFactory;
     }
 
     /**
@@ -43,7 +73,7 @@ class CustomItemTabSubscriber implements EventSubscriberInterface
 
     public function injectTabs(CustomContentEvent $event): void
     {
-        if ($event->checkContext('@CustomObjects/CustomItem/detail.html.twig', 'tabs')) {
+        if ($event->checkContext('@CustomObjects/CustomItem/details.html.twig', 'tabs')) {
             $vars    = $event->getVars();
             $objects = $this->customObjectModel->getMasterCustomObjects();
 
@@ -68,7 +98,7 @@ class CustomItemTabSubscriber implements EventSubscriberInterface
             $event->addTemplate('@CustomObjects/SubscribedEvents/Tab/modal.html.twig');
         }
 
-        if ($event->checkContext('@CustomObjects/CustomItem/detail.html.twig', 'tabs.content')) {
+        if ($event->checkContext('@CustomObjects/CustomItem/details.html.twig', 'tabs.content')) {
             $vars    = $event->getVars();
             $objects = $this->getCustomObjects();
 

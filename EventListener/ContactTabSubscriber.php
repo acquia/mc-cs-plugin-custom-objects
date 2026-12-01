@@ -14,23 +14,59 @@ use MauticPlugin\CustomObjectsBundle\Provider\CustomItemRouteProvider;
 use MauticPlugin\CustomObjectsBundle\Provider\SessionProviderFactory;
 use MauticPlugin\CustomObjectsBundle\Repository\CustomItemRepository;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
-use Symfony\Contracts\Translation\TranslatorInterface;
+use Mautic\CoreBundle\Translation\Translator;
 
 class ContactTabSubscriber implements EventSubscriberInterface
 {
     /**
+     * @var Translator
+     */
+    private $translator;
+
+    /**
+     * @var CustomObjectModel
+     */
+    private $customObjectModel;
+
+    /**
+     * @var CustomItemRepository
+     */
+    private $customItemRepository;
+
+    /**
+     * @var ConfigProvider
+     */
+    private $configProvider;
+
+    /**
+     * @var CustomItemRouteProvider
+     */
+    private $customItemRouteProvider;
+
+    /**
      * @var CustomObject[]
      */
-    private array $customObjects = [];
+    private $customObjects = [];
+
+    /**
+     * @var SessionProviderFactory
+     */
+    private $sessionProviderFactory;
 
     public function __construct(
-        private CustomObjectModel $customObjectModel,
-        private CustomItemRepository $customItemRepository,
-        private ConfigProvider $configProvider,
-        private TranslatorInterface $translator,
-        private CustomItemRouteProvider $customItemRouteProvider,
-        private SessionProviderFactory $sessionProviderFactory
+        CustomObjectModel $customObjectModel,
+        CustomItemRepository $customItemRepository,
+        ConfigProvider $configProvider,
+        Translator $translator,
+        CustomItemRouteProvider $customItemRouteProvider,
+        SessionProviderFactory $sessionProviderFactory
     ) {
+        $this->customObjectModel       = $customObjectModel;
+        $this->customItemRepository    = $customItemRepository;
+        $this->configProvider          = $configProvider;
+        $this->translator              = $translator;
+        $this->customItemRouteProvider = $customItemRouteProvider;
+        $this->sessionProviderFactory  = $sessionProviderFactory;
     }
 
     /**

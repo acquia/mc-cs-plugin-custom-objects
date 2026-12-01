@@ -14,10 +14,20 @@ use Symfony\Component\HttpFoundation\RequestStack;
 
 class CustomItemPostSaveSubscriber implements EventSubscriberInterface
 {
-    public function __construct(
-        private CustomItemModel $customItemModel,
-        private RequestStack $requestStack
-    ) {
+    /**
+     * @var CustomItemModel
+     */
+    private $customItemModel;
+
+    /**
+     * @var RequestStack
+     */
+    private $requestStack;
+
+    public function __construct(CustomItemModel $customItemModel, RequestStack $requestStack)
+    {
+        $this->customItemModel = $customItemModel;
+        $this->requestStack    = $requestStack;
     }
 
     public static function getSubscribedEvents()

@@ -14,30 +14,50 @@ use MauticPlugin\CustomObjectsBundle\Provider\CustomObjectPermissionProvider;
 use MauticPlugin\CustomObjectsBundle\Provider\CustomObjectRouteProvider;
 use MauticPlugin\CustomObjectsBundle\Provider\SessionProviderFactory;
 use Symfony\Component\HttpFoundation\Response;
-
+use Doctrine\Persistence\ManagerRegistry;
+use Mautic\CoreBundle\Factory\ModelFactory;
+use Mautic\CoreBundle\Helper\UserHelper;
+use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use Mautic\CoreBundle\Service\FlashBag;
+use Mautic\CoreBundle\Translation\Translator;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Mautic\CoreBundle\Security\Permissions\CorePermissions;
+use Symfony\Component\HttpFoundation\RequestStack;
 class ListController extends CommonController
 {
-    public function listAction(
-        SessionProviderFactory $sessionProviderFactory,
-        CustomObjectModel $customObjectModel,
-        CustomObjectPermissionProvider $permissionProvider,
-        CustomObjectRouteProvider $routeProvider,
-        int $page = 1
-    ): Response {
-        $request = $this->getCurrentRequest();
+    public function __construct(
+        ManagerRegistry $doctrine,
+        ModelFactory $modelFactory,
+        UserHelper $userHelper,
+        CoreParametersHelper $coreParametersHelper,
+        EventDispatcherInterface $dispatcher,
+        Translator $translator,
+        FlashBag $flashBag,
+        RequestStack $requestStack,
+        CorePermissions $security,
+        private CustomObjectPermissionProvider $permissionProvider,
+        private CustomObjectRouteProvider $routeProvider,
+        private CustomObjectModel $customObjectModel,
+        private SessionProviderFactory $sessionProviderFactory,
+    ) {
+        parent::__construct($doctrine, $modelFactory, $userHelper, $coreParametersHelper, $dispatcher, $translator, $flashBag, $requestStack, $security);
+    }
 
+    public function listAction(int $page = 1): Response
+    {
         try {
-            $permissionProvider->canViewAtAll();
+            $this->permissionProvider->canViewAtAll();
         } catch (ForbiddenException $e) {
             return $this->accessDenied(false, $e->getMessage());
         }
 
-        $sessionProvider = $sessionProviderFactory->createObjectProvider();
+        $request         = $this->getCurrentRequest();
+        $sessionProvider = $this->sessionProviderFactory->createObjectProvider();
         $search          = InputHelper::clean($request->get('search', $sessionProvider->getFilter()));
         $limit           = (int) $request->get('limit', $sessionProvider->getPageLimit());
         $orderBy         = $sessionProvider->getOrderBy(CustomObject::TABLE_ALIAS.'.id');
         $orderByDir      = $sessionProvider->getOrderByDir('ASC');
-        $route           = $routeProvider->buildListRoute($page);
+        $route           = $this->routeProvider->buildListRoute($page);
 
         if ($request->query->has('orderby')) {
             $orderBy    = InputHelper::clean($request->query->get('orderby'), true);
@@ -47,6 +67,7 @@ class ListController extends CommonController
         }
 
         $tableConfig = new TableConfig($limit, $page, $orderBy, $orderByDir);
+        $tableConfig->addParameter('search', $search);
 
         $sessionProvider->setPage($page);
         $sessionProvider->setPageLimit($limit);
@@ -57,12 +78,14 @@ class ListController extends CommonController
                 'returnUrl'      => $route,
                 'viewParameters' => [
                     'searchValue'    => $search,
-                    'items'          => $customObjectModel->getTableData($tableConfig),
-                    'count'          => $customObjectModel->getCountForTable($tableConfig),
+                    'items'          => $this->customObjectModel->getTableData($tableConfig),
+                    'count'          => $this->customObjectModel->getCountForTable($tableConfig),
                     'page'           => $page,
                     'limit'          => $limit,
                     'tmpl'           => $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index',
                     'sessionVar'     => $sessionProvider->getNamespace(),
+                    'tableAlias'     => CustomObject::TABLE_ALIAS,
+                    'viewRoute'      => CustomObjectRouteProvider::ROUTE_VIEW
                 ],
                 'contentTemplate' => '@CustomObjects/CustomObject/list.html.twig',
                 'passthroughVars' => [

@@ -13,42 +13,61 @@ use MauticPlugin\CustomObjectsBundle\Model\CustomObjectModel;
 use MauticPlugin\CustomObjectsBundle\Provider\CustomObjectPermissionProvider;
 use MauticPlugin\CustomObjectsBundle\Provider\CustomObjectRouteProvider;
 use Symfony\Component\Form\FormFactoryInterface;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
-
+use Doctrine\Persistence\ManagerRegistry;
+use Mautic\CoreBundle\Factory\ModelFactory;
+use Mautic\CoreBundle\Helper\UserHelper;
+use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use Mautic\CoreBundle\Service\FlashBag;
+use Mautic\CoreBundle\Translation\Translator;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 class ViewController extends CommonController
 {
-    public function viewAction(
-        FormFactoryInterface $formFactory,
-        CustomObjectModel $customObjectModel,
-        AuditLogModel $auditLogModel,
-        CustomObjectPermissionProvider $permissionProvider,
-        CustomObjectRouteProvider $routeProvider,
-        int $objectId
-    ): Response {
-        $request = $this->getCurrentRequest();
+    public function __construct(
+        ManagerRegistry $doctrine,
+        ModelFactory $modelFactory,
+        UserHelper $userHelper,
+        CoreParametersHelper $coreParametersHelper,
+        EventDispatcherInterface $dispatcher,
+        Translator $translator,
+        FlashBag $flashBag,
+        private RequestStack $requestStack,
+        CorePermissions $security,
+        private FormFactoryInterface $formFactory,
+        private CustomObjectModel $customObjectModel,
+        private AuditLogModel $auditLogModel,
+        private CustomObjectPermissionProvider $permissionProvider,
+        private CustomObjectRouteProvider $routeProvider
+    ) {
+        parent::__construct($doctrine, $modelFactory, $userHelper, $coreParametersHelper, $dispatcher, $translator, $flashBag, $requestStack, $security);
+    }
 
+    public function viewAction(int $objectId): Response
+    {
         try {
-            $customObject = $customObjectModel->fetchEntity($objectId);
-            $permissionProvider->canView($customObject);
+            $customObject = $this->customObjectModel->fetchEntity($objectId);
+            $this->permissionProvider->canView($customObject);
         } catch (NotFoundException $e) {
             return $this->notFound($e->getMessage());
         } catch (ForbiddenException $e) {
             return $this->accessDenied(false, $e->getMessage());
         }
 
-        $route         = $routeProvider->buildViewRoute($objectId);
-        $dateRangeForm = $formFactory->create(
+        $route         = $this->routeProvider->buildViewRoute($objectId);
+        $dateRangeForm = $this->formFactory->create(
             DateRangeType::class,
-            $request->get('daterange', []),
+            $this->requestStack->getCurrentRequest()->get('daterange', []),
             ['action' => $route]
         );
-        $stats = $customObjectModel->getItemsLineChartData(
+        $stats = $this->customObjectModel->getItemsLineChartData(
             new \DateTime($dateRangeForm->get('date_from')->getData()),
             new \DateTime($dateRangeForm->get('date_to')->getData()),
             $customObject
         );
 
-        $auditLogs = $auditLogModel->getLogForObject(
+        $auditLogs = $this->auditLogModel->getLogForObject(
             'customObject',
             $objectId,
             $customObject->getDateAdded(),
@@ -65,7 +84,7 @@ class ViewController extends CommonController
                     'stats'         => $stats,
                     'logs'          => $auditLogs,
                 ],
-                'contentTemplate' => '@CustomObjects/CustomObject/detail.html.twig',
+                'contentTemplate' => '@CustomObjects/CustomObject/details.html.twig',
                 'passthroughVars' => [
                     'mauticContent' => 'customObject',
                     'activeLink'    => "#mautic_custom_object_{$objectId}",

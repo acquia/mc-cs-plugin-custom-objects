@@ -4,27 +4,32 @@ declare(strict_types=1);
 
 namespace MauticPlugin\CustomObjectsBundle\Model;
 
-use Doctrine\ORM\EntityManagerInterface;
-use Mautic\CoreBundle\Helper\CoreParametersHelper;
-use Mautic\CoreBundle\Helper\ExportHelper;
-use Mautic\CoreBundle\Helper\UserHelper;
-use Mautic\CoreBundle\Model\AbstractCommonModel;
-use Mautic\CoreBundle\Security\Permissions\CorePermissions;
-use Mautic\CoreBundle\Translation\Translator;
-use Mautic\EmailBundle\Helper\MailHelper;
-use MauticPlugin\CustomObjectsBundle\Entity\CustomField;
-use MauticPlugin\CustomObjectsBundle\Entity\CustomItem;
-use MauticPlugin\CustomObjectsBundle\Entity\CustomItemExportScheduler;
-use MauticPlugin\CustomObjectsBundle\Entity\CustomObject;
-use MauticPlugin\CustomObjectsBundle\Provider\CustomItemRouteProvider;
-use MauticPlugin\CustomObjectsBundle\Repository\CustomItemExportSchedulerRepository;
-use MauticPlugin\CustomObjectsBundle\Repository\CustomItemRepository;
-use MauticPlugin\CustomObjectsBundle\Repository\CustomItemXrefContactRepository;
+use DateTimeZone;
+use DateTimeImmutable;
 use Psr\Log\LoggerInterface;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Doctrine\ORM\EntityManager;
+use Mautic\CoreBundle\Helper\UserHelper;
+use Mautic\EmailBundle\Helper\MailHelper;
+use Mautic\CoreBundle\Helper\ExportHelper;
+use Symfony\Contracts\EventDispatcher\Event;
+use Mautic\CoreBundle\Translation\Translator;
+use Mautic\CoreBundle\Helper\FilePathResolver;
 use Symfony\Component\HttpFoundation\Response;
+use Mautic\CoreBundle\Model\AbstractCommonModel;
+use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use MauticPlugin\CustomObjectsBundle\CustomItemEvents;
+use MauticPlugin\CustomObjectsBundle\Entity\CustomItem;
+use MauticPlugin\CustomObjectsBundle\Entity\CustomField;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use MauticPlugin\CustomObjectsBundle\Entity\CustomObject;
+use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use MauticPlugin\CustomObjectsBundle\Repository\CustomItemRepository;
+use MauticPlugin\CustomObjectsBundle\Entity\CustomItemExportScheduler;
+use MauticPlugin\CustomObjectsBundle\Provider\CustomItemRouteProvider;
+use MauticPlugin\CustomObjectsBundle\Repository\CustomItemXrefContactRepository;
+use MauticPlugin\CustomObjectsBundle\Repository\CustomItemExportSchedulerRepository;
 
 class CustomItemExportSchedulerModel extends AbstractCommonModel
 {
@@ -35,13 +40,13 @@ class CustomItemExportSchedulerModel extends AbstractCommonModel
     private string $filePath;
 
     public function __construct(
-        EntityManagerInterface $em,
+        EntityManager $entityManager,
         CorePermissions $security,
         EventDispatcherInterface $dispatcher,
         UrlGeneratorInterface $router,
         Translator $translator,
         UserHelper $userHelper,
-        LoggerInterface $logger,
+        LoggerInterface $mauticLogger,
         CoreParametersHelper $coreParametersHelper,
         private ExportHelper $exportHelper,
         private MailHelper $mailHelper,
@@ -49,8 +54,10 @@ class CustomItemExportSchedulerModel extends AbstractCommonModel
         private CustomItemRouteProvider $customItemRouteProvider,
         private CustomItemXrefContactRepository $customItemXrefContactRepository,
         private CustomItemRepository $customItemRepository,
+        private EventDispatcherInterface $eventDispatcher,
+        private FilePathResolver $filePathResolver
     ) {
-        parent::__construct($em, $security, $dispatcher, $router, $translator, $userHelper, $logger, $coreParametersHelper);
+        parent::__construct($entityManager, $security, $dispatcher, $router, $translator, $userHelper, $mauticLogger, $coreParametersHelper);
     }
 
     public function getRepository(): CustomItemExportSchedulerRepository
@@ -70,7 +77,7 @@ class CustomItemExportSchedulerModel extends AbstractCommonModel
         $customItemExportScheduler = new CustomItemExportScheduler();
         $customItemExportScheduler
             ->setUser($this->userHelper->getUser())
-            ->setScheduledDateTime(new \DateTimeImmutable('now', new \DateTimeZone('UTC')))
+            ->setScheduledDateTime(new DateTimeImmutable('now', new DateTimeZone('UTC')))
             ->setCustomObjectId($customObjectId);
 
         $this->em->persist($customItemExportScheduler);
@@ -84,7 +91,7 @@ class CustomItemExportSchedulerModel extends AbstractCommonModel
         $scheduledDateTime = $customItemExportScheduler->getScheduledDateTime();
         $fileName          = 'custom_items_export_'.$scheduledDateTime->format(self::EXPORT_FILE_NAME_DATE_FORMAT).'.csv';
 
-        $filePath    = $this->coreParametersHelper->get('custom_item_export_dir').'/'.$fileName;
+        $filePath = $this->getValidExportFileName($fileName, 'custom_item_export_dir');
 
         $this->filePath = $filePath;
 
@@ -158,12 +165,20 @@ class CustomItemExportSchedulerModel extends AbstractCommonModel
                 foreach ($customFields as $customField) {
                     $fieldValue = $listData->getFields($customItem->getId())[$customField->getId()]->getValue();
 
-                    $value = match ($customField->getType()) {
-                        'date'        => $fieldValue instanceof \DateTimeInterface ? $fieldValue->format('Y-m-d') : $fieldValue,
-                        'datetime'    => $fieldValue instanceof \DateTimeInterface ? $fieldValue->format('Y-m-d H:i:s') : $fieldValue,
-                        'multiselect' => is_array($fieldValue) ? implode(',', $fieldValue) : $fieldValue,
-                        default       => $fieldValue,
-                    };
+                    switch ($customField->getType()) {
+                        case 'date':
+                            $value = $fieldValue instanceof \DateTimeInterface ? $fieldValue->format('Y-m-d') : $fieldValue;
+                            break;
+
+                        case 'datetime':
+                            $value = $fieldValue instanceof \DateTimeInterface ? $fieldValue->format('Y-m-d H:i:s') : $fieldValue;
+                            break;
+
+                        case 'multiselect': $value = is_array($fieldValue) ? implode(',', $fieldValue) : $fieldValue;
+                            break;
+
+                            default: $value = $fieldValue;
+                    }
 
                     $rowData[] = $value;
                 }
@@ -188,6 +203,10 @@ class CustomItemExportSchedulerModel extends AbstractCommonModel
 
                     $rowData   = $savedRow;
                     $rowData[] = implode(',', $results);
+
+                    if ($this->eventDispatcher->hasListeners(CustomItemEvents::ON_PROCESSING_FILE)) {
+                        $this->eventDispatcher->dispatch(new Event(), CustomItemEvents::ON_PROCESSING_FILE);
+                    }
 
                     fputcsv($handler, $rowData);
                     $customItemAdded = true;
@@ -269,5 +288,24 @@ class CustomItemExportSchedulerModel extends AbstractCommonModel
                 'Pragma'              => 'public',
             ]
         );
+    }
+
+    public function getValidExportFileName(string $fileName, string $directory): string
+    {
+        $contactExportDir = $this->coreParametersHelper->get($directory);
+        $this->filePathResolver->createDirectory($contactExportDir);
+        $filePath     = $contactExportDir.'/'.$fileName;
+        $fileName     = (string) pathinfo($filePath, PATHINFO_FILENAME);
+        $extension    = (string) pathinfo($filePath, PATHINFO_EXTENSION);
+        $originalName = $fileName;
+        $i            = 1;
+
+        while (file_exists($filePath)) {
+            $fileName = $originalName.'_'.$i;
+            $filePath = $contactExportDir.'/'.$fileName.'.'.$extension;
+            ++$i;
+        }
+
+        return $filePath;
     }
 }

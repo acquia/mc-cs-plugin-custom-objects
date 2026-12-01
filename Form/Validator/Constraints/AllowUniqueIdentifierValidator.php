@@ -11,8 +11,11 @@ use Symfony\Component\Validator\ConstraintValidator;
 
 class AllowUniqueIdentifierValidator extends ConstraintValidator
 {
-    public function __construct(private CustomItemModel $customItemModel)
+    private CustomItemModel $customItemModel;
+
+    public function __construct(CustomItemModel $customItemModel)
     {
+        $this->customItemModel  = $customItemModel;
     }
 
     /**

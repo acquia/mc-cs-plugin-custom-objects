@@ -4,39 +4,57 @@ declare(strict_types=1);
 
 namespace MauticPlugin\CustomObjectsBundle\Model;
 
-use Doctrine\ORM\EntityManagerInterface;
-use Mautic\CoreBundle\Helper\CoreParametersHelper;
-use Mautic\CoreBundle\Helper\UserHelper;
-use Mautic\CoreBundle\Model\FormModel;
-use Mautic\CoreBundle\Security\Permissions\CorePermissions;
-use Mautic\CoreBundle\Translation\Translator;
-use Mautic\CoreBundle\Twig\Helper\FormatterHelper;
-use Mautic\LeadBundle\Entity\Import;
+use Psr\Log\LoggerInterface;
+use Doctrine\ORM\EntityManager;
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\UserBundle\Entity\User;
+use Mautic\LeadBundle\Entity\Import;
+use Mautic\CoreBundle\Model\FormModel;
+use Mautic\CoreBundle\Helper\UserHelper;
+use Mautic\CoreBundle\Translation\Translator;
+use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use Mautic\CoreBundle\Twig\Helper\FormatterHelper;
 use MauticPlugin\CustomObjectsBundle\DTO\ImportLogDTO;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomItem;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomObject;
-use MauticPlugin\CustomObjectsBundle\Exception\NotFoundException;
-use Psr\Log\LoggerInterface;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use MauticPlugin\CustomObjectsBundle\Exception\NotFoundException;
 
 class CustomItemImportModel extends FormModel
 {
+    /**
+     * @var EntityManager
+     */
+    private $entityManager;
+
+    /**
+     * @var CustomItemModel
+     */
+    private $customItemModel;
+
+    /**
+     * @var FormatterHelper
+     */
+    private $formatterHelper;
+
     public function __construct(
-        EntityManagerInterface $em,
+        EntityManager $entityManager,
+        CustomItemModel $customItemModel,
+        FormatterHelper $formatterHelper,
         CorePermissions $security,
         EventDispatcherInterface $dispatcher,
         UrlGeneratorInterface $router,
         Translator $translator,
         UserHelper $userHelper,
-        LoggerInterface $logger,
+        LoggerInterface $mauticLogger,
         CoreParametersHelper $coreParametersHelper,
-        private CustomItemModel $customItemModel,
-        private FormatterHelper $formatterHelper,
     ) {
-        parent::__construct($em, $security, $dispatcher, $router, $translator, $userHelper, $logger, $coreParametersHelper);
+        $this->entityManager   = $entityManager;
+        $this->customItemModel = $customItemModel;
+        $this->formatterHelper = $formatterHelper;
+        parent::__construct($entityManager, $security, $dispatcher, $router, $translator, $userHelper, $mauticLogger, $coreParametersHelper);
     }
 
     /**
@@ -79,7 +97,7 @@ class CustomItemImportModel extends FormModel
 
             try {
                 $customFieldValue = $customItem->findCustomFieldValueForFieldId((int) $customFieldId);
-            } catch (NotFoundException) {
+            } catch (NotFoundException $e) {
                 $customFieldValue = $customItem->createNewCustomFieldValueByFieldId((int) $customFieldId, $csvValue);
             }
 
@@ -104,7 +122,7 @@ class CustomItemImportModel extends FormModel
     private function linkContacts(CustomItem $customItem, array $contactIds, ?ImportLogDTO $importLogDto): void
     {
         foreach ($contactIds as $contactId) {
-            $leadRepository = $this->em->getRepository(Lead::class);
+            $leadRepository = $this->entityManager->getRepository(Lead::class);
             if (method_exists($leadRepository, 'exists') && !$leadRepository->exists((string) $contactId)) {
                 if ($importLogDto) {
                     $importLogDto->addWarning(
@@ -128,7 +146,7 @@ class CustomItemImportModel extends FormModel
 
         if ($owner) {
             /** @var User $user */
-            $user = $this->em->find(User::class, $owner);
+            $user = $this->entityManager->find(User::class, $owner);
 
             $customItem->setCreatedBy($user);
         }
@@ -153,7 +171,7 @@ class CustomItemImportModel extends FormModel
             try {
                 $customItem = $this->customItemModel->fetchEntity((int) $rowData[$idKey]);
                 $customItem = $this->customItemModel->populateCustomFields($customItem);
-            } catch (NotFoundException) {
+            } catch (NotFoundException $e) {
             }
         }
 

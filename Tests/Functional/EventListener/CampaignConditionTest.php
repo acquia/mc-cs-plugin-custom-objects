@@ -5,12 +5,10 @@ declare(strict_types=1);
 namespace MauticPlugin\CustomObjectsBundle\Tests\Functional\EventListener;
 
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
-use Mautic\CoreBundle\Test\Session\FixedMockFileSessionStorage;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomField;
 use MauticPlugin\CustomObjectsBundle\Tests\Functional\DataFixtures\Traits\CustomObjectsTrait;
 use PHPUnit\Framework\Assert;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Session\Session;
 use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
 use Symfony\Component\Security\Http\Session\SessionAuthenticationStrategy;
 
@@ -18,33 +16,17 @@ class CampaignConditionTest extends MauticMysqlTestCase
 {
     use CustomObjectsTrait;
 
-    protected function setUp(): void
-    {
-        // Disable API just for specific test.
-        $this->configParams['api_enabled'] = 'testDisabledApi' !== $this->getName();
-
-        static::getContainer()->set(
-            'session',
-            new Session(
-                new class() extends FixedMockFileSessionStorage {
-                }
-            )
-        );
-
-        parent::setUp();
-    }
-
     public function testConditionForm(): void
     {
-        $session = self::$container->get('session');
+        $session = self::getContainer()->get('session');
         // @phpstan-ignore-next-line Fixing "cannot serialize anonymous function in \Symfony\Component\HttpFoundation\Session\Storage\MockFileSessionStorage::save()
         $session->__construct(new MockArraySessionStorage());
 
-        $sessionAuthenticationStrategy = self::$container->get('security.authentication.session_strategy');
+        $sessionAuthenticationStrategy = self::getContainer()->get('security.authentication.session_strategy');
         // @phpstan-ignore-next-line Prevent clearing CSRF token storage in \Symfony\Component\Security\Http\Session\SessionAuthenticationStrategy::onAuthentication()
         $sessionAuthenticationStrategy->__construct(SessionAuthenticationStrategy::MIGRATE);
 
-        $customObject = $this->createCustomObjectWithAllFields(self::$container, 'Campaign test object');
+        $customObject = $this->createCustomObjectWithAllFields(self::getContainer(), 'Campaign test object');
         $crawler      = $this->client->request(
             Request::METHOD_GET,
             's/campaigns/events/new',
@@ -88,7 +70,7 @@ class CampaignConditionTest extends MauticMysqlTestCase
 
     public function testVerifyDataOperatorAttrIsAvailableForFields(): void
     {
-        $customObject = $this->createCustomObjectWithAllFields(self::$container, 'Campaign test object');
+        $customObject = $this->createCustomObjectWithAllFields(self::getContainer(), 'Campaign test object');
         $crawler      = $this->client->request(
             Request::METHOD_GET,
             's/campaigns/events/new',

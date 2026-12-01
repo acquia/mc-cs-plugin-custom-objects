@@ -11,8 +11,11 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 
 class CustomItemScheduledExportSubscriber implements EventSubscriberInterface
 {
-    public function __construct(private CustomItemExportSchedulerModel $customItemExportSchedulerModel)
+    private CustomItemExportSchedulerModel $customItemExportSchedulerModel;
+
+    public function __construct(CustomItemExportSchedulerModel $customItemExportSchedulerModel)
     {
+        $this->customItemExportSchedulerModel = $customItemExportSchedulerModel;
     }
 
     /**

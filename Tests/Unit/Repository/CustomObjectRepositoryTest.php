@@ -49,11 +49,6 @@ class CustomObjectRepositoryTest extends TestCase
      */
     private $repository;
 
-    /**
-     * @var MockObject|ManagerRegistry
-     */
-    private $registry;
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -63,13 +58,11 @@ class CustomObjectRepositoryTest extends TestCase
         $this->queryBuilder  = $this->createMock(QueryBuilder::class);
         $this->query         = $this->createMock(AbstractQuery::class);
         $this->expression    = $this->createMock(Expr::class);
-        $this->registry      = $this->createMock(ManagerRegistry::class);
-        $this->repository    = new CustomObjectRepository(
-            $this->registry,
-        );
-
-        $this->registry->method('getManagerForClass')->willReturn($this->entityManager);
         $this->entityManager->method('getClassMetadata')->willReturn($this->classMetadata);
+        $registry = $this->createMock(ManagerRegistry::class);
+        $registry->method('getManagerForClass')->willReturn($this->entityManager);
+        $this->repository    = new CustomObjectRepository($registry);
+
         $this->entityManager->method('createQueryBuilder')->willReturn($this->queryBuilder);
         $this->queryBuilder->method('getQuery')->willReturn($this->query);
         $this->queryBuilder->method('expr')->willReturn($this->expression);
@@ -77,13 +70,17 @@ class CustomObjectRepositoryTest extends TestCase
 
     public function testCheckAliasExists(): void
     {
-        $this->queryBuilder->expects($this->exactly(2))
-            ->method('select')
-            ->withConsecutive(
-                [CustomObject::TABLE_ALIAS],
-                ['count(CustomObject.id) as alias_count']
-            )
-            ->willReturnSelf();
+        $matcher = $this->exactly(2);
+        $this->queryBuilder->expects($matcher)
+            ->method('select')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame(CustomObject::TABLE_ALIAS, $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame('count(CustomObject.id) as alias_count', $parameters[0]);
+            }
+            return $this->queryBuilder;
+        });
 
         $this->queryBuilder->expects($this->once())
             ->method('from')
@@ -106,13 +103,17 @@ class CustomObjectRepositoryTest extends TestCase
 
     public function testCheckAliasExistsWithId(): void
     {
-        $this->queryBuilder->expects($this->exactly(2))
-            ->method('select')
-            ->withConsecutive(
-                [CustomObject::TABLE_ALIAS],
-                ['count(CustomObject.id) as alias_count']
-            )
-            ->willReturnSelf();
+        $matcher = $this->exactly(2);
+        $this->queryBuilder->expects($matcher)
+            ->method('select')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame(CustomObject::TABLE_ALIAS, $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame('count(CustomObject.id) as alias_count', $parameters[0]);
+            }
+            return $this->queryBuilder;
+        });
 
         $this->queryBuilder->expects($this->once())
             ->method('from')
@@ -124,13 +125,19 @@ class CustomObjectRepositoryTest extends TestCase
 
         $this->queryBuilder->expects($this->once())
             ->method('andWhere');
+        $matcher = $this->exactly(2);
 
-        $this->queryBuilder->expects($this->exactly(2))
-            ->method('setParameter')
-            ->withConsecutive(
-                ['alias', 'alias-1'],
-                ['ignoreId', 444]
-            );
+        $this->queryBuilder->expects($matcher)
+            ->method('setParameter')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame('alias', $parameters[0]);
+                $this->assertSame('alias-1', $parameters[1]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame('ignoreId', $parameters[0]);
+                $this->assertSame(444, $parameters[1]);
+            }
+        });
 
         $this->expression->expects($this->once())
             ->method('neq')

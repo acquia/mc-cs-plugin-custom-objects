@@ -10,8 +10,14 @@ use Symfony\Component\Form\DataTransformerInterface;
 
 class ParamsToStringTransformer implements DataTransformerInterface
 {
-    public function __construct(private SerializerInterface $serializer)
+    /**
+     * @var SerializerInterface
+     */
+    private $serializer;
+
+    public function __construct(SerializerInterface $serializer)
     {
+        $this->serializer = $serializer;
     }
 
     /**

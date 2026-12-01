@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace MauticPlugin\CustomObjectsBundle\Exception;
 
-class UndefinedTransformerException extends \Exception
+use Exception;
+
+class UndefinedTransformerException extends Exception
 {
 }

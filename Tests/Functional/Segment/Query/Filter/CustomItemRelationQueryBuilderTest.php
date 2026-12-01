@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MauticPlugin\CustomObjectsBundle\Tests\Functional\Segment\Query\Filter;
 
+use InvalidArgumentException;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\LeadList;
@@ -24,9 +25,9 @@ class CustomItemRelationQueryBuilderTest extends MauticMysqlTestCase
     {
         parent::setUp();
 
-        $this->coreParametersHelper = self::$container->get('mautic.helper.core_parameters');
-        $this->segmentRepository    = self::$container->get('mautic.lead.repository.lead_list');
-        $this->contactRepository    = self::$container->get('mautic.lead.repository.lead');
+        $this->coreParametersHelper = self::getContainer()->get('mautic.helper.core_parameters');
+        $this->segmentRepository    = self::getContainer()->get('mautic.lead.repository.lead_list');
+        $this->contactRepository    = self::getContainer()->get('mautic.lead.repository.lead');
     }
 
     protected function beforeBeginTransaction(): void
@@ -48,7 +49,7 @@ class CustomItemRelationQueryBuilderTest extends MauticMysqlTestCase
             $this->getFixturesDirectory().'/custom-item-relation-filter-query-builder-fixture-1.yml',
         ]);
 
-        $this->runCommand(
+        self::getContainer()->get('mautic.command_runner')->runCommand(
             'mautic:segments:update',
             ['--env' => 'test']
         );
@@ -161,7 +162,7 @@ class CustomItemRelationQueryBuilderTest extends MauticMysqlTestCase
         $segment = $this->segmentRepository->findOneBy(['alias' => $segmentAlias]);
 
         if (!$segment) {
-            throw new \InvalidArgumentException("No segment with alias '{$segmentAlias}' found");
+            throw new InvalidArgumentException("No segment with alias '{$segmentAlias}' found");
         }
 
         $count = $this->segmentRepository->getLeadCount($segment->getId());

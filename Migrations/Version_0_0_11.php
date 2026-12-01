@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace MauticPlugin\CustomObjectsBundle\Migrations;
 
 use Doctrine\DBAL\Schema\Schema;
-use Doctrine\DBAL\Schema\SchemaException;
+use Mautic\CoreBundle\Exception\SchemaException;
 use Mautic\IntegrationsBundle\Migration\AbstractMigration;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomObject;
 
 class Version_0_0_11 extends AbstractMigration
 {
-    private string $table = 'custom_object';
+    /**
+     * @var string
+     */
+    private $table = 'custom_object';
 
     /**
      * {@inheritdoc}
@@ -21,9 +24,9 @@ class Version_0_0_11 extends AbstractMigration
         $tableCustomObject = $this->concatPrefix($this->table);
 
         try {
-            return !$schema->getTable($tableCustomObject)->hasColumn('type')
-                || !$schema->getTable($tableCustomObject)->hasColumn('master_object');
-        } catch (SchemaException) {
+            return !$schema->getTable($tableCustomObject)->hasColumn('type') ||
+                !$schema->getTable($tableCustomObject)->hasColumn('master_object');
+        } catch (SchemaException $e) {
             return false;
         }
     }

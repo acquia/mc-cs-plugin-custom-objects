@@ -9,7 +9,10 @@ use Mautic\IntegrationsBundle\Migration\AbstractMigration;
 
 class Version_0_0_3 extends AbstractMigration
 {
-    private string $table = 'custom_field_option';
+    /**
+     * @var string
+     */
+    private $table = 'custom_field_option';
 
     /**
      * {@inheritdoc}

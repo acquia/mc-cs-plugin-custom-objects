@@ -13,7 +13,7 @@ class CustomFieldTypeProvider
     /**
      * @var CustomFieldTypeInterface[]
      */
-    private array $customFieldTypes = [];
+    private $customFieldTypes = [];
 
     /**
      * Builds the list of custom field type objects.

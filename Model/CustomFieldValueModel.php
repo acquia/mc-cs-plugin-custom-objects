@@ -18,10 +18,22 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 class CustomFieldValueModel
 {
+    /**
+     * @var EntityManager
+     */
+    private $entityManager;
+
+    /**
+     * @var ValidatorInterface
+     */
+    private $validator;
+
     public function __construct(
-        private EntityManager $entityManager,
-        private ValidatorInterface $validator
+        EntityManager $entityManager,
+        ValidatorInterface $validator
     ) {
+        $this->entityManager = $entityManager;
+        $this->validator     = $validator;
     }
 
     /**
@@ -107,7 +119,7 @@ class CustomFieldValueModel
             return null;
         }
 
-        $columns = $customFields->map(function (CustomField $customField): ?string {
+        $columns = $customFields->map(function (CustomField $customField) {
             return $customField->getLabel();
         });
         $data = $this->buildItemsListData($customFields->toArray(), $customItems);
@@ -180,7 +192,7 @@ class CustomFieldValueModel
         $query     = implode(' UNION ALL ', $queries->toArray());
         $statement = $this->entityManager->getConnection()->prepare($query);
 
-        return new ArrayCollection($statement->executeQuery()->fetchAllAssociative());
+        return new ArrayCollection( $statement->executeQuery()->fetchAllAssociative());
     }
 
     private function buildQueriesForUnion(CustomItem $customItem, Collection $customFields): Collection
@@ -212,7 +224,7 @@ class CustomFieldValueModel
         $result = $this->fetchItemsListData($customFields, $customItems);
         $result = $this->transformItemsListDataResult($result);
 
-        return array_reduce($customItems, function (array $data, CustomItem $customItem) use ($customFields, $result): array {
+        return array_reduce($customItems, function (array $data, CustomItem $customItem) use ($customFields, $result) {
             $fields = [];
 
             foreach ($customFields as $customField) {
@@ -238,7 +250,7 @@ class CustomFieldValueModel
     private function fetchItemsListData(array $customFields, array $customItems): array
     {
         // create a map [tableName] = [fieldId, fieldId, ...] for creating queries
-        $tableToCustomFieldIds = array_reduce($customFields, function (array $tables, CustomField $customField): array {
+        $tableToCustomFieldIds = array_reduce($customFields, function (array $tables, CustomField $customField) {
             $tableName = $customField->getTypeObject()->getPrefixedTableName();
 
             if (!isset($tables[$tableName])) {
@@ -262,7 +274,7 @@ class CustomFieldValueModel
         }, array_keys($tableToCustomFieldIds));
 
         // extract item IDs
-        $itemIds = array_map(function (CustomItem $customItem): int {
+        $itemIds = array_map(function (CustomItem $customItem) {
             return $customItem->getId();
         }, $customItems);
 
@@ -283,8 +295,8 @@ class CustomFieldValueModel
      */
     private function transformItemsListDataResult(array $result): array
     {
-        return array_reduce($result, function (array $result, array $row): array {
-            $itemId  = $row['custom_item_id'];
+        return array_reduce($result, function (array $result, array $row) {
+            $itemId = $row['custom_item_id'];
             $fieldId = $row['custom_field_id'];
 
             if (!isset($result[$itemId])) {

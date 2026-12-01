@@ -11,8 +11,14 @@ use MauticPlugin\CustomObjectsBundle\Security\Permissions\CustomObjectPermission
 
 class CustomItemPermissionProvider
 {
-    public function __construct(private CorePermissions $corePermissions)
+    /**
+     * @var CorePermissions
+     */
+    private $corePermissions;
+
+    public function __construct(CorePermissions $corePermissions)
     {
+        $this->corePermissions = $corePermissions;
     }
 
     /**

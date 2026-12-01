@@ -4,37 +4,81 @@ declare(strict_types=1);
 
 namespace MauticPlugin\CustomObjectsBundle\EventListener;
 
+use Symfony\Component\Form\Form;
+use Mautic\LeadBundle\LeadEvents;
+use Symfony\Component\Form\FormError;
 use Mautic\CoreBundle\Helper\ArrayHelper;
 use Mautic\LeadBundle\Event\ImportInitEvent;
+use Mautic\CoreBundle\Translation\Translator;
 use Mautic\LeadBundle\Event\ImportMappingEvent;
 use Mautic\LeadBundle\Event\ImportProcessEvent;
 use Mautic\LeadBundle\Event\ImportValidateEvent;
-use Mautic\LeadBundle\LeadEvents;
 use MauticPlugin\CustomObjectsBundle\DTO\ImportLogDTO;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomField;
-use MauticPlugin\CustomObjectsBundle\Exception\ForbiddenException;
-use MauticPlugin\CustomObjectsBundle\Exception\NotFoundException;
-use MauticPlugin\CustomObjectsBundle\Model\CustomItemImportModel;
 use MauticPlugin\CustomObjectsBundle\Model\CustomObjectModel;
 use MauticPlugin\CustomObjectsBundle\Provider\ConfigProvider;
-use MauticPlugin\CustomObjectsBundle\Provider\CustomItemPermissionProvider;
-use MauticPlugin\CustomObjectsBundle\Provider\CustomItemRouteProvider;
-use MauticPlugin\CustomObjectsBundle\Repository\CustomFieldRepository;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
-use Symfony\Component\Form\FormError;
-use Symfony\Component\Form\FormInterface;
-use Symfony\Contracts\Translation\TranslatorInterface;
+use MauticPlugin\CustomObjectsBundle\Exception\NotFoundException;
+use MauticPlugin\CustomObjectsBundle\Model\CustomItemImportModel;
+use MauticPlugin\CustomObjectsBundle\Repository\CustomFieldRepository;
+use MauticPlugin\CustomObjectsBundle\Exception\ForbiddenException;
+use MauticPlugin\CustomObjectsBundle\Provider\CustomItemRouteProvider;
+use MauticPlugin\CustomObjectsBundle\Provider\CustomItemPermissionProvider;
+use MauticPlugin\CustomObjectsBundle\Provider\CustomObjectPermissionProvider;
 
 class ImportSubscriber implements EventSubscriberInterface
 {
+    /**
+     * @var Translator
+     */
+    private $translator;
+
+    /**
+     * @var CustomObjectModel
+     */
+    private $customObjectModel;
+
+    /**
+     * @var CustomItemImportModel
+     */
+    private $customItemImportModel;
+
+    /**
+     * @var ConfigProvider
+     */
+    private $configProvider;
+
+    /**
+     * @var CustomItemPermissionProvider
+     */
+    private $customItemPermissionProvider;
+
+    /**
+     * @var CustomFieldRepository
+     */
+    private $customFieldRepository;
+
+    /**
+     * @var CustomObjectPermissionProvider
+     */
+    private $customObjectPermissionProvider;
+
     public function __construct(
-        private CustomObjectModel $customObjectModel,
-        private CustomItemImportModel $customItemImportModel,
-        private ConfigProvider $configProvider,
-        private CustomItemPermissionProvider $permissionProvider,
-        private CustomFieldRepository $customFieldRepository,
-        private TranslatorInterface $translator
+        CustomObjectModel $customObjectModel,
+        CustomItemImportModel $customItemImportModel,
+        ConfigProvider $configProvider,
+        CustomItemPermissionProvider $customItemPermissionProvider,
+        CustomObjectPermissionProvider $customObjectPermissionProvider,
+        CustomFieldRepository $customFieldRepository,
+        Translator $translator
     ) {
+        $this->customObjectModel     = $customObjectModel;
+        $this->customItemImportModel = $customItemImportModel;
+        $this->configProvider        = $configProvider;
+        $this->customItemPermissionProvider    = $customItemPermissionProvider;
+        $this->customObjectPermissionProvider = $customObjectPermissionProvider;
+        $this->customFieldRepository = $customFieldRepository;
+        $this->translator            = $translator;
     }
 
     /**
@@ -58,7 +102,7 @@ class ImportSubscriber implements EventSubscriberInterface
 
         try {
             $customObjectId = $this->getCustomObjectId($event->routeObjectName);
-            $this->permissionProvider->canCreate($customObjectId);
+            $this->customItemPermissionProvider->canCreate($customObjectId);
             $customObject           = $this->customObjectModel->fetchEntity($customObjectId);
             $event->objectSupported = true;
             $event->objectSingular  = $event->routeObjectName;
@@ -66,7 +110,7 @@ class ImportSubscriber implements EventSubscriberInterface
             $event->activeLink      = "#mautic_custom_object_$customObjectId";
             $event->setIndexRoute(CustomItemRouteProvider::ROUTE_LIST, ['objectId' => $customObjectId]);
             $event->stopPropagation();
-        } catch (NotFoundException|ForbiddenException) {
+        } catch (NotFoundException|ForbiddenException $e) {
         }
     }
 
@@ -78,7 +122,7 @@ class ImportSubscriber implements EventSubscriberInterface
 
         try {
             $customObjectId = $this->getCustomObjectId($event->routeObjectName);
-            $this->permissionProvider->canCreate($customObjectId);
+            $this->customItemPermissionProvider->canCreate($customObjectId);
             $customObject  = $this->customObjectModel->fetchEntity($customObjectId);
             $customFields  = $customObject->getCustomFields();
             $specialFields = [
@@ -98,7 +142,7 @@ class ImportSubscriber implements EventSubscriberInterface
                 $customObject->getNamePlural() => $fieldList,
                 'mautic.lead.special_fields'   => $specialFields,
             ];
-        } catch (NotFoundException|ForbiddenException) {
+        } catch (NotFoundException|ForbiddenException $e) {
         }
     }
 
@@ -110,13 +154,16 @@ class ImportSubscriber implements EventSubscriberInterface
 
         try {
             $customObjectId = $this->getCustomObjectId($event->getRouteObjectName());
-        } catch (NotFoundException) {
+        } catch (NotFoundException $e) {
             // This is not a Custom Object import. Abort.
             return;
         }
 
         $form          = $event->getForm();
         $matchedFields = $form->getData();
+
+        $skipIfExists = ArrayHelper::pickValue('skip_if_exists', $matchedFields, false);
+        $event->setSkipIfExists((bool) $skipIfExists);
 
         $event->setOwnerId($this->handleValidateOwner($matchedFields));
 
@@ -127,7 +174,7 @@ class ImportSubscriber implements EventSubscriberInterface
         if (empty($matchedFields)) {
             $form->addError(
                 new FormError(
-                    $this->translator->trans('mautic.lead.import.matchfields', [], 'validators') ?? ''
+                    $this->translator->trans('mautic.lead.import.matchfields', [], 'validators')
                 )
             );
 
@@ -150,16 +197,13 @@ class ImportSubscriber implements EventSubscriberInterface
 
         try {
             $customObjectId = $this->getCustomObjectId($event->import->getObject());
-            $this->permissionProvider->canCreate($customObjectId);
+            $this->customItemPermissionProvider->canCreate($customObjectId);
             $customObject = $this->customObjectModel->fetchEntity($customObjectId);
             $importLogDto = new ImportLogDTO();
             $merged       = $this->customItemImportModel->import($event->import, $event->rowData, $customObject, $importLogDto);
             $event->setWasMerged($merged);
-
-            if ($importLogDto->hasWarning()) {
-                $event->addWarning($importLogDto->getWarningsAsString());
-            }
-        } catch (NotFoundException) {
+            
+        } catch (NotFoundException $e) {
             // Not a Custom Object import or the custom object doesn't exist anymore. Move on.
         }
     }
@@ -193,13 +237,13 @@ class ImportSubscriber implements EventSubscriberInterface
      *
      * @param mixed[] $matchedFields
      */
-    private function handleValidateRequired(FormInterface $form, int $customObjectId, array $matchedFields): void
+    private function handleValidateRequired(Form $form, int $customObjectId, array $matchedFields): void
     {
         $requiredFields = $this->customFieldRepository->getRequiredCustomFieldsForCustomObject($customObjectId);
 
-        $missingRequiredFields = $requiredFields->filter(function (CustomField $customField) use ($matchedFields): bool {
-            return !array_key_exists($customField->getAlias(), $matchedFields);
-        })->map(function (CustomField $customField): string {
+        $missingRequiredFields = $requiredFields->filter(function (CustomField $customField) use ($matchedFields) {
+            return !in_array($customField->getId(), array_values($matchedFields));
+        })->map(function (CustomField $customField) {
             return "{$customField->getLabel()} ({$customField->getAlias()})";
         });
 

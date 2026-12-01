@@ -13,12 +13,15 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 class CustomObjectMergedFilterQueryBuilder extends BaseFilterQueryBuilder
 {
+    private QueryFilterHelper $queryFilterHelper;
+
     public function __construct(
         RandomParameterName $randomParameterNameService,
         EventDispatcherInterface $dispatcher,
-        private QueryFilterHelper $queryFilterHelper
+        QueryFilterHelper $queryFilterHelper
     ) {
         parent::__construct($randomParameterNameService, $dispatcher);
+        $this->queryFilterHelper = $queryFilterHelper;
     }
 
     public static function getServiceId(): string

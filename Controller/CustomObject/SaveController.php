@@ -4,49 +4,67 @@ declare(strict_types=1);
 
 namespace MauticPlugin\CustomObjectsBundle\Controller\CustomObject;
 
-use Mautic\CoreBundle\Controller\AbstractFormController;
 use Mautic\CoreBundle\Service\FlashBag;
-use MauticPlugin\CustomObjectsBundle\Entity\CustomField;
-use MauticPlugin\CustomObjectsBundle\Entity\CustomObject;
-use MauticPlugin\CustomObjectsBundle\Exception\ForbiddenException;
-use MauticPlugin\CustomObjectsBundle\Exception\NotFoundException;
-use MauticPlugin\CustomObjectsBundle\Form\DataTransformer\OptionsToStringTransformer;
-use MauticPlugin\CustomObjectsBundle\Form\DataTransformer\ParamsToStringTransformer;
-use MauticPlugin\CustomObjectsBundle\Form\Type\CustomObjectType;
-use MauticPlugin\CustomObjectsBundle\Helper\LockFlashMessageHelper;
-use MauticPlugin\CustomObjectsBundle\Model\CustomFieldModel;
-use MauticPlugin\CustomObjectsBundle\Model\CustomObjectModel;
-use MauticPlugin\CustomObjectsBundle\Provider\CustomFieldTypeProvider;
-use MauticPlugin\CustomObjectsBundle\Provider\CustomObjectPermissionProvider;
-use MauticPlugin\CustomObjectsBundle\Provider\CustomObjectRouteProvider;
-use Symfony\Component\Form\FormFactoryInterface;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Mautic\CoreBundle\Helper\UserHelper;
+use Doctrine\Persistence\ManagerRegistry;
+use Mautic\CoreBundle\Factory\ModelFactory;
+use Mautic\CoreBundle\Translation\Translator;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Form\FormFactoryInterface;
+use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\RequestStack;
+use Mautic\CoreBundle\Controller\AbstractFormController;
+use MauticPlugin\CustomObjectsBundle\Entity\CustomField;
+use MauticPlugin\CustomObjectsBundle\Entity\CustomObject;
+use Mautic\CoreBundle\Security\Permissions\CorePermissions;
+use MauticPlugin\CustomObjectsBundle\Model\CustomFieldModel;
+use MauticPlugin\CustomObjectsBundle\Model\CustomObjectModel;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use MauticPlugin\CustomObjectsBundle\Form\Type\CustomObjectType;
+use MauticPlugin\CustomObjectsBundle\Exception\NotFoundException;
+use MauticPlugin\CustomObjectsBundle\Exception\ForbiddenException;
+use MauticPlugin\CustomObjectsBundle\Helper\LockFlashMessageHelper;
+use MauticPlugin\CustomObjectsBundle\Provider\CustomFieldTypeProvider;
+use MauticPlugin\CustomObjectsBundle\Provider\CustomObjectRouteProvider;
+use MauticPlugin\CustomObjectsBundle\Provider\CustomObjectPermissionProvider;
+use MauticPlugin\CustomObjectsBundle\Form\DataTransformer\ParamsToStringTransformer;
+use MauticPlugin\CustomObjectsBundle\Form\DataTransformer\OptionsToStringTransformer;
 
 class SaveController extends AbstractFormController
 {
-    public function saveAction(
-        FlashBag $flashBag,
-        FormFactoryInterface $formFactory,
-        CustomObjectModel $customObjectModel,
-        CustomFieldModel $customFieldModel,
-        CustomObjectPermissionProvider $permissionProvider,
-        CustomObjectRouteProvider $routeProvider,
-        CustomFieldTypeProvider $customFieldTypeProvider,
-        ParamsToStringTransformer $paramsToStringTransformer,
-        OptionsToStringTransformer $optionsToStringTransformer,
-        LockFlashMessageHelper $lockFlashMessageHelper,
-        ?int $objectId = null
-    ): Response {
-        $request = $this->getCurrentRequest();
+    public function __construct(
+        private FormFactoryInterface $formFactory,
+        ManagerRegistry $doctrine,
+        ModelFactory $modelFactory,
+        UserHelper $userHelper,
+        CoreParametersHelper $coreParametersHelper,
+        EventDispatcherInterface $dispatcher,
+        Translator $translator,
+        private FlashBag $flashBag,
+        private RequestStack $requestStack,
+        CorePermissions $security,
+        private CustomObjectPermissionProvider $permissionProvider,
+        private CustomObjectRouteProvider $routeProvider,
+        private CustomObjectModel $customObjectModel,
+        private CustomFieldModel $customFieldModel,
+        private CustomFieldTypeProvider $customFieldTypeProvider,
+        private LockFlashMessageHelper $lockFlashMessageHelper,
+        private ParamsToStringTransformer $paramsToStringTransformer,
+        private OptionsToStringTransformer $optionsToStringTransformer,
+    ) {
+        parent::__construct($doctrine, $modelFactory, $userHelper, $coreParametersHelper, $dispatcher, $translator, $flashBag, $requestStack, $security);
+    }
 
+    public function saveAction(?int $objectId = null): Response
+    {
         try {
-            $customObject = $objectId ? $customObjectModel->fetchEntity($objectId) : new CustomObject();
+            $customObject = $objectId ? $this->customObjectModel->fetchEntity($objectId) : new CustomObject();
             if ($customObject->isNew()) {
-                $permissionProvider->canCreate();
+                $this->permissionProvider->canCreate();
             } else {
-                $permissionProvider->canEdit($customObject);
+                $this->permissionProvider->canEdit($customObject);
             }
         } catch (NotFoundException $e) {
             return $this->notFound($e->getMessage());
@@ -54,19 +72,20 @@ class SaveController extends AbstractFormController
             return $this->accessDenied(false, $e->getMessage());
         }
 
-        if ($customObjectModel->isLocked($customObject)) {
-            $lockFlashMessageHelper->addFlash(
+        if ($this->customObjectModel->isLocked($customObject)) {
+            $this->lockFlashMessageHelper->addFlash(
                 $customObject,
-                $routeProvider->buildEditRoute($objectId),
+                $this->routeProvider->buildEditRoute($objectId),
                 $this->canEdit($customObject),
                 'custom.object'
             );
 
-            return $this->redirect($routeProvider->buildViewRoute($objectId));
+            return $this->redirect($this->routeProvider->buildViewRoute($objectId));
         }
 
-        $action  = $routeProvider->buildSaveRoute($objectId);
-        $form    = $formFactory->create(
+        $request = $this->requestStack->getCurrentRequest();
+        $action  = $this->routeProvider->buildSaveRoute($objectId);
+        $form    = $this->formFactory->create(
             CustomObjectType::class,
             $customObject,
             ['action' => $action]
@@ -78,29 +97,23 @@ class SaveController extends AbstractFormController
         $form->submit($postData, false);
 
         if ($form->isValid()) {
-            $this->handleRawPost(
-                $customObjectModel,
-                $paramsToStringTransformer,
-                $optionsToStringTransformer,
-                $customObject,
-                $postData
-            );
+            $this->handleRawPost($customObject, $postData);
 
-            $customObjectModel->save($customObject);
+            $this->customObjectModel->save($customObject);
 
-            $flashBag->add(
+            $this->flashBag->add(
                 $objectId ? 'mautic.core.notice.updated' : 'mautic.core.notice.created',
                 [
                     '%name%' => $customObject->getName(),
-                    '%url%'  => $routeProvider->buildEditRoute($objectId),
+                    '%url%'  => $this->routeProvider->buildEditRoute($objectId),
                 ]
             );
 
             if ($form->get('buttons')->get('save')->isClicked()) {
-                $customObjectModel->unlockEntity($customObject);
-                $route = $routeProvider->buildViewRoute($customObject->getId());
+                $this->customObjectModel->unlockEntity($customObject);
+                $route = $this->routeProvider->buildViewRoute($customObject->getId());
             } else {
-                $route = $routeProvider->buildEditRoute($customObject->getId());
+                $route = $this->routeProvider->buildEditRoute($customObject->getId());
             }
 
             return $this->redirectWithCompletePageRefresh($request, $route);
@@ -108,43 +121,38 @@ class SaveController extends AbstractFormController
 
         return $this->delegateView(
             [
-                'returnUrl'      => $routeProvider->buildListRoute(),
+                'returnUrl'      => $this->routeProvider->buildListRoute(),
                 'viewParameters' => [
                     'customObject'        => $customObject,
-                    'availableFieldTypes' => $customFieldTypeProvider->getTypes(),
-                    'customFields'        => $customFieldModel->fetchCustomFieldsForObject($customObject),
+                    'availableFieldTypes' => $this->customFieldTypeProvider->getTypes(),
+                    'customFields'        => $this->customFieldModel->fetchCustomFieldsForObject($customObject),
                     'deletedFields'       => [],
                     'form'                => $form->createView(),
                 ],
                 'contentTemplate' => '@CustomObjects/CustomObject/form.html.twig',
                 'passthroughVars' => [
                     'mauticContent' => 'customObject',
-                    'route'         => $objectId ? $routeProvider->buildEditRoute($customObject->getId()) : $routeProvider->buildNewRoute(),
+                    'route'         => $objectId ? $this->routeProvider->buildEditRoute($customObject->getId()) : $this->routeProvider->buildNewRoute(),
                 ],
             ]
         );
     }
 
     /**
-     * @param string[] $rawCustomObject
+     * @param array<string, mixed> $rawCustomObject
      */
-    private function handleRawPost(
-        CustomObjectModel $customObjectModel,
-        ParamsToStringTransformer $paramsToStringTransformer,
-        OptionsToStringTransformer $optionsToStringTransformer,
-        CustomObject $customObject,
-        array $rawCustomObject
-    ): void {
+    private function handleRawPost(CustomObject $customObject, array $rawCustomObject): void
+    {
         if (empty($rawCustomObject['customFields'])) {
             return;
         }
 
-        // Let's order received $_POST data and apply to delete for existing CFs
+        // Let's order received $_POST data and apply delete for existing CFs
         $customFields = [];
         foreach ($rawCustomObject['customFields'] as $customField) {
             if ($customField['deleted'] && $customField['id']) {
                 // Remove deleted custom fields
-                $customObjectModel->removeCustomFieldById($customObject, (int) $customField['id']);
+                $this->customObjectModel->removeCustomFieldById($customObject, (int) $customField['id']);
             } else {
                 // We are using order key as key to access collection of CustomFields below
                 $customFields[(int) $customField['order']] = $customField;
@@ -154,10 +162,10 @@ class SaveController extends AbstractFormController
         foreach ($customFields as $order => $rawCustomField) {
             // Should be resolved better in form/transformer, but here it is more clear
             $params = $rawCustomField['params'];
-            $params = $paramsToStringTransformer->reverseTransform($params);
+            $params = $this->paramsToStringTransformer->reverseTransform($params);
 
             $options = $rawCustomField['options'];
-            $options = $optionsToStringTransformer->reverseTransform($options);
+            $options = $this->optionsToStringTransformer->reverseTransform($options);
 
             /** @var CustomField $customField */
             $customField = $customObject->getCustomFieldByOrder((int) $order);

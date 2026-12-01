@@ -10,9 +10,15 @@ use Mautic\IntegrationsBundle\Migration\AbstractMigration;
 
 class Version_0_0_9 extends AbstractMigration
 {
-    private string $tableCustomObject = 'custom_object';
+    /**
+     * @var string
+     */
+    private $tableCustomObject = 'custom_object';
 
-    private string $tableCustomField = 'custom_field';
+    /**
+     * @var string
+     */
+    private $tableCustomField = 'custom_field';
 
     /**
      * {@inheritdoc}
@@ -21,7 +27,7 @@ class Version_0_0_9 extends AbstractMigration
     {
         try {
             return !$schema->getTable($this->concatPrefix($this->tableCustomObject))->hasColumn('alias');
-        } catch (SchemaException) {
+        } catch (SchemaException $e) {
             return false;
         }
     }

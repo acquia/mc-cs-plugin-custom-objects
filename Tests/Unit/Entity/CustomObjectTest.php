@@ -30,17 +30,37 @@ class CustomObjectTest extends \PHPUnit\Framework\TestCase
     {
         $metadata = $this->createMock(ClassMetadata::class);
         $object   = new CustomObject();
+        $matcher = $this->exactly(6);
 
-        $metadata->expects($this->exactly(6))
-            ->method('addPropertyConstraint')
-            ->withConsecutive(
-                ['alias', $this->isInstanceOf(Length::class)],
-                ['nameSingular', $this->isInstanceOf(NotBlank::class)],
-                ['nameSingular', $this->isInstanceOf(Length::class)],
-                ['namePlural', $this->isInstanceOf(NotBlank::class)],
-                ['namePlural', $this->isInstanceOf(Length::class)],
-                ['description', $this->isInstanceOf(Length::class)]
-            );
+        $metadata->expects($matcher)
+            ->method('addPropertyConstraint')->willReturnCallback(function (...$parameters) use ($matcher, $metadata) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame('alias', $parameters[0]);
+                $this->assertInstanceOf(Length::class, $parameters[1]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame('nameSingular', $parameters[0]);
+                $this->assertInstanceOf(NotBlank::class, $parameters[1]);
+            }
+            if ($matcher->numberOfInvocations() === 3) {
+                $this->assertSame('nameSingular', $parameters[0]);
+                $this->assertInstanceOf(Length::class, $parameters[1]);
+            }
+            if ($matcher->numberOfInvocations() === 4) {
+                $this->assertSame('namePlural', $parameters[0]);
+                $this->assertInstanceOf(NotBlank::class, $parameters[1]);
+            }
+            if ($matcher->numberOfInvocations() === 5) {
+                $this->assertSame('namePlural', $parameters[0]);
+                $this->assertInstanceOf(Length::class, $parameters[1]);
+            }
+            if ($matcher->numberOfInvocations() === 6) {
+                $this->assertSame('description', $parameters[0]);
+                $this->assertInstanceOf(Length::class, $parameters[1]);
+            }
+
+            return $metadata;
+        });
 
         $object->loadValidatorMetadata($metadata);
     }

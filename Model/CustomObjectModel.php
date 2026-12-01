@@ -4,47 +4,81 @@ declare(strict_types=1);
 
 namespace MauticPlugin\CustomObjectsBundle\Model;
 
-use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\LoggerInterface;
 use Doctrine\ORM\QueryBuilder;
+use Doctrine\ORM\EntityManager;
+use Mautic\CoreBundle\Model\FormModel;
+use Mautic\LeadBundle\Model\ListModel;
+use Mautic\CoreBundle\Helper\UserHelper;
 use Doctrine\ORM\Tools\Pagination\Paginator;
+use Mautic\CoreBundle\Helper\DateTimeHelper;
+use Mautic\CoreBundle\Helper\Chart\LineChart;
+use Mautic\CoreBundle\Translation\Translator;
 use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\CoreBundle\Helper\Chart\ChartQuery;
-use Mautic\CoreBundle\Helper\Chart\LineChart;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
-use Mautic\CoreBundle\Helper\DateTimeHelper;
-use Mautic\CoreBundle\Helper\UserHelper;
-use Mautic\CoreBundle\Model\FormModel;
-use Mautic\CoreBundle\Security\Permissions\CorePermissions;
-use Mautic\CoreBundle\Translation\Translator;
-use MauticPlugin\CustomObjectsBundle\CustomObjectEvents;
 use MauticPlugin\CustomObjectsBundle\DTO\TableConfig;
+use MauticPlugin\CustomObjectsBundle\CustomObjectEvents;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomObject;
+use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use MauticPlugin\CustomObjectsBundle\Event\CustomObjectEvent;
-use MauticPlugin\CustomObjectsBundle\Exception\ForbiddenException;
 use MauticPlugin\CustomObjectsBundle\Exception\InUseException;
-use MauticPlugin\CustomObjectsBundle\Exception\NotFoundException;
-use MauticPlugin\CustomObjectsBundle\Provider\CustomObjectPermissionProvider;
-use MauticPlugin\CustomObjectsBundle\Repository\CustomObjectRepository;
-use Psr\Log\LoggerInterface;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use MauticPlugin\CustomObjectsBundle\Exception\NotFoundException;
+use MauticPlugin\CustomObjectsBundle\Exception\ForbiddenException;
+use MauticPlugin\CustomObjectsBundle\Repository\CustomObjectRepository;
+use MauticPlugin\CustomObjectsBundle\Provider\CustomObjectPermissionProvider;
 
 class CustomObjectModel extends FormModel
 {
+    /**
+     * @var EntityManager
+     */
+    private $entityManager;
+
+    /**
+     * @var CustomObjectRepository
+     */
+    private $customObjectRepository;
+
+    /**
+     * @var CustomObjectPermissionProvider
+     */
+    private $permissionProvider;
+
+    /**
+     * @var CustomFieldModel
+     */
+    private $customFieldModel;
+
+    /**
+     * @var ListModel
+     */
+    private $listModel;
+
     public function __construct(
-        EntityManagerInterface $em,
-        CorePermissions $security,
+        EntityManager $entityManager,
+        CustomObjectRepository $customObjectRepository,
+        CustomObjectPermissionProvider $permissionProvider,
+        CustomFieldModel $customFieldModel,
         EventDispatcherInterface $dispatcher,
+        ListModel $listModel,
+        CorePermissions $security,
         UrlGeneratorInterface $router,
         Translator $translator,
         UserHelper $userHelper,
-        LoggerInterface $logger,
+        LoggerInterface $mauticLogger,
         CoreParametersHelper $coreParametersHelper,
-        private CustomObjectRepository $customObjectRepository,
-        private CustomObjectPermissionProvider $permissionProvider,
-        private CustomFieldModel $customFieldModel,
     ) {
-        parent::__construct($em, $security, $dispatcher, $router, $translator, $userHelper, $logger, $coreParametersHelper);
+        $this->entityManager          = $entityManager;
+        $this->customObjectRepository = $customObjectRepository;
+        $this->permissionProvider     = $permissionProvider;
+        $this->userHelper             = $userHelper;
+        $this->customFieldModel       = $customFieldModel;
+        $this->dispatcher             = $dispatcher;
+        $this->listModel              = $listModel;
+        parent::__construct($entityManager, $security, $dispatcher, $router, $translator, $userHelper, $mauticLogger, $coreParametersHelper);
     }
 
     public function save(CustomObject $customObject): CustomObject
@@ -76,8 +110,8 @@ class CustomObjectModel extends FormModel
 
         $this->dispatcher->dispatch($event, CustomObjectEvents::ON_CUSTOM_OBJECT_PRE_SAVE);
 
-        $this->em->persist($customObject);
-        $this->em->flush();
+        $this->entityManager->persist($customObject);
+        $this->entityManager->flush();
 
         $this->dispatcher->dispatch($event, CustomObjectEvents::ON_CUSTOM_OBJECT_POST_SAVE);
 
@@ -91,8 +125,8 @@ class CustomObjectModel extends FormModel
         $event = new CustomObjectEvent($customObject);
         $this->dispatcher->dispatch($event, CustomObjectEvents::ON_CUSTOM_OBJECT_PRE_DELETE);
 
-        $this->em->remove($customObject);
-        $this->em->flush();
+        $this->entityManager->remove($customObject);
+        $this->entityManager->flush();
 
         // Set the id for use in events
         $customObject->deletedId = $id;
@@ -188,7 +222,7 @@ class CustomObjectModel extends FormModel
         foreach ($customObject->getCustomFields() as $customField) {
             if ($customField->getId() === $customFieldId) {
                 $customObject->removeCustomField($customField);
-                if ($this->em->contains($customField)) {
+                if ($this->entityManager->contains($customField)) {
                     // We need to ensure that field exists when cloning CO with deleted fields
                     $this->customFieldModel->deleteEntity($customField);
                 }
@@ -218,7 +252,7 @@ class CustomObjectModel extends FormModel
     public function getItemsLineChartData(\DateTime $from, \DateTime $to, CustomObject $customObject): array
     {
         $chart = new LineChart(null, $from, $to);
-        $query = new ChartQuery($this->em->getConnection(), $from, $to);
+        $query = new ChartQuery($this->entityManager->getConnection(), $from, $to);
         $items = $query->fetchTimeData('custom_item', 'date_added', ['custom_object_id' => $customObject->getId()]);
         $chart->setDataset($this->translator->trans('custom.object.created.items'), $items);
 
@@ -227,7 +261,7 @@ class CustomObjectModel extends FormModel
 
     private function createListQueryBuilder(TableConfig $tableConfig): QueryBuilder
     {
-        $queryBuilder = $this->em->createQueryBuilder();
+        $queryBuilder = $this->entityManager->createQueryBuilder();
         $queryBuilder = $tableConfig->configureOrmQueryBuilder($queryBuilder);
         $queryBuilder->select(CustomObject::TABLE_ALIAS);
         $queryBuilder->from(CustomObject::class, CustomObject::TABLE_ALIAS);
@@ -235,8 +269,9 @@ class CustomObjectModel extends FormModel
         $search = $tableConfig->getParameter('search');
 
         if ($search) {
-            $queryBuilder->andWhere(CustomObject::TABLE_ALIAS.'.name LIKE %:search%');
-            $queryBuilder->setParameter('search', $search);
+            $queryBuilder->andWhere(CustomObject::TABLE_ALIAS.'.nameSingular LIKE :search');
+            $queryBuilder->orWhere(CustomObject::TABLE_ALIAS.'.namePlural LIKE :search');
+            $queryBuilder->setParameter('search', "%{$search}%");
         }
 
         return $this->applyOwnerFilter($queryBuilder);
@@ -290,7 +325,7 @@ class CustomObjectModel extends FormModel
 
         try {
             $this->permissionProvider->isGranted('viewother');
-        } catch (ForbiddenException) {
+        } catch (ForbiddenException $e) {
             if (!isset($args['filter'])) {
                 $args['filter'] = [];
             }
@@ -316,7 +351,7 @@ class CustomObjectModel extends FormModel
     {
         try {
             $this->permissionProvider->isGranted('viewother');
-        } catch (ForbiddenException) {
+        } catch (ForbiddenException $e) {
             $queryBuilder->andWhere(CustomObject::TABLE_ALIAS.'.createdBy', $this->userHelper->getUser()->getId());
         }
 
@@ -340,7 +375,7 @@ class CustomObjectModel extends FormModel
     {
         return array_filter(
             $this->fetchAllPublishedEntities(),
-            function ($item): bool {
+            function ($item) {
                 $type = $item->getType();
 
                 return CustomObject::TYPE_MASTER === $type || null === $type;

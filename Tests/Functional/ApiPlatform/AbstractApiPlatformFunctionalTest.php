@@ -6,6 +6,7 @@ use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\UserBundle\Entity\Permission;
 use Mautic\UserBundle\Entity\User;
+use ReflectionClass;
 use Symfony\Component\HttpFoundation\Response;
 
 abstract class AbstractApiPlatformFunctionalTest extends MauticMysqlTestCase
@@ -51,15 +52,15 @@ abstract class AbstractApiPlatformFunctionalTest extends MauticMysqlTestCase
             ->getQuery()
             ->execute();
 
-        $roleModel = self::$container->get('mautic.user.model.role');
+        $roleModel = self::getContainer()->get('mautic.user.model.role');
         $roleModel->setRolePermissions($role, $permissions);
         $this->em->persist($role);
         $this->em->flush();
 
         // reset in-memory permission cache
-        $property = (new \ReflectionClass(CorePermissions::class))->getProperty('grantedPermissions');
+        $property = (new ReflectionClass(CorePermissions::class))->getProperty('grantedPermissions');
         $property->setAccessible(true);
-        $property->setValue(self::$container->get('mautic.security'), []);
+        $property->setValue(self::getContainer()->get('mautic.security'), []);
     }
 
     protected function createEntity(string $shortName, array $payload): Response

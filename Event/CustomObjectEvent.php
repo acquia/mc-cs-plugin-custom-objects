@@ -10,12 +10,30 @@ use Symfony\Contracts\EventDispatcher\Event;
 
 class CustomObjectEvent extends Event
 {
-    private string $message;
+    /**
+     * @var CustomObject
+     */
+    private $customObject;
 
-    private FlashBag $flashBag;
+    /**
+     * @var bool
+     */
+    private $isNew;
 
-    public function __construct(private CustomObject $customObject, private bool $isNew = false)
+    /**
+     * @var string
+     */
+    private $message;
+
+    /**
+     * @var FlashBag
+     */
+    private $flashBag;
+
+    public function __construct(CustomObject $customObject, bool $isNew = false)
     {
+        $this->customObject = $customObject;
+        $this->isNew        = $isNew;
     }
 
     public function getCustomObject(): CustomObject

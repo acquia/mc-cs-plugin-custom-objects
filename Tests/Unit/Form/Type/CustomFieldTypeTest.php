@@ -65,106 +65,107 @@ class CustomFieldTypeTest extends \PHPUnit\Framework\TestCase
     {
         $options['data']               = $this->customField;
         $options['custom_object_form'] = '';
-        $options['action']             = '';
 
         $this->formBuilder->expects($this->once())
             ->method('addModelTransFormer')
             ->with(new CustomObjectHiddenTransformer($this->customObjectRepository));
+        $matcher = $this->exactly(12);
 
-        $this->formBuilder->expects($this->exactly(12))
-            ->method('add')
-            ->withConsecutive(
-                [
-                    'id', HiddenType::class,
-                ],
-                [
-                    'customObject',
-                    HiddenType::class,
-                    [
-                        'required' => true,
+        $this->formBuilder->expects($matcher)
+            ->method('add')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame('id', $parameters[0]);
+                $this->assertSame(HiddenType::class, $parameters[1]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame('customObject', $parameters[0]);
+                $this->assertSame(HiddenType::class, $parameters[1]);
+                $this->assertSame([
+                    'required' => true,
+                ], $parameters[2]);
+            }
+            if ($matcher->numberOfInvocations() === 3) {
+                $this->assertSame('isPublished', $parameters[0]);
+                $this->assertSame(HiddenType::class, $parameters[1]);
+                $this->assertSame([
+                    'required' => true,
+                ], $parameters[2]);
+            }
+            if ($matcher->numberOfInvocations() === 4) {
+                $this->assertSame('type', $parameters[0]);
+                $this->assertSame(HiddenType::class, $parameters[1]);
+                $this->assertSame([
+                    'required' => true,
+                ], $parameters[2]);
+            }
+            if ($matcher->numberOfInvocations() === 5) {
+                $this->assertSame('order', $parameters[0]);
+                $this->assertSame(HiddenType::class, $parameters[1]);
+            }
+            if ($matcher->numberOfInvocations() === 6) {
+                $this->assertSame('label', $parameters[0]);
+                $this->assertSame(TextType::class, $parameters[1]);
+                $this->assertSame([
+                    'label'      => 'custom.field.label.label',
+                    'required'   => true,
+                    'label_attr' => ['class' => 'control-label'],
+                    'attr'       => [
+                        'class' => 'form-control',
                     ],
-                ],
-                [
-                    'isPublished',
-                    HiddenType::class,
-                    [
-                        'required' => true,
+                ], $parameters[2]);
+            }
+            if ($matcher->numberOfInvocations() === 7) {
+                $this->assertSame('alias', $parameters[0]);
+                $this->assertSame(TextType::class, $parameters[1]);
+                $this->assertSame([
+                    'label'      => 'custom.field.alias.label',
+                    'required'   => false,
+                    'label_attr' => ['class' => 'control-label'],
+                    'attr'       => [
+                        'class'   => 'form-control',
+                        'tooltip' => 'custom.field.help.alias',
                     ],
-                ],
-                [
-                    'type',
-                    HiddenType::class,
-                    [
-                        'required' => true,
+                ], $parameters[2]);
+            }
+            if ($matcher->numberOfInvocations() === 8) {
+                $this->assertSame('required', $parameters[0]);
+                $this->assertSame(YesNoButtonGroupType::class, $parameters[1]);
+                $this->assertSame([
+                    'label' => 'custom.field.label.required',
+                    'attr'  => [
+                        // Need for JS call of method used for changing values dynamically in the frontend. Check co-form.js
+                        'data-toggle-button' => true,
+                        'readonly'           => false,
                     ],
-                ],
-                [
-                    'order',
-                    HiddenType::class,
-                ],
-                [
-                    'label',
-                    TextType::class,
-                    [
-                        'label'      => 'custom.field.label.label',
-                        'required'   => true,
-                        'label_attr' => ['class' => 'control-label'],
-                        'attr'       => [
-                            'class' => 'form-control',
-                        ],
+                ], $parameters[2]);
+            }
+            if ($matcher->numberOfInvocations() === 9) {
+                $this->assertSame('showInCustomObjectDetailList', $parameters[0]);
+                $this->assertSame(YesNoButtonGroupType::class, $parameters[1]);
+                $this->assertSame([
+                    'label' => 'custom.field.show_in_custom_object_detail_list.label',
+                ], $parameters[2]);
+            }
+            if ($matcher->numberOfInvocations() === 10) {
+                $this->assertSame('showInContactDetailList', $parameters[0]);
+                $this->assertSame(YesNoButtonGroupType::class, $parameters[1]);
+                $this->assertSame([
+                    'label' => 'custom.field.show_in_contact_detail_list.label',
+                ], $parameters[2]);
+            }
+            if ($matcher->numberOfInvocations() === 11) {
+                $this->assertSame('isUniqueIdentifier', $parameters[0]);
+                $this->assertSame(YesNoButtonGroupType::class, $parameters[1]);
+                $this->assertSame([
+                    'label' => 'custom.field.is_unique_identifier.label',
+                    'attr'  => [
+                        'data-toggle-button' => true,
+                        'tooltip'            => 'custom.field.help.is_unique_identifier',
                     ],
-                ],
-                [
-                    'alias',
-                    TextType::class,
-                    [
-                        'label'      => 'custom.field.alias.label',
-                        'required'   => false,
-                        'label_attr' => ['class' => 'control-label'],
-                        'attr'       => [
-                            'class'   => 'form-control',
-                            'tooltip' => 'custom.field.help.alias',
-                        ],
-                    ],
-                ],
-                [
-                    'required',
-                    YesNoButtonGroupType::class,
-                    [
-                        'label' => 'custom.field.label.required',
-                        'attr'  => [
-                            // Need for JS call of method used for changing values dynamically in the frontend. Check co-form.js
-                            'data-toggle-button' => true,
-                            'readonly'           => false,
-                        ],
-                    ],
-                ],
-                [
-                    'showInCustomObjectDetailList',
-                    YesNoButtonGroupType::class,
-                    [
-                        'label' => 'custom.field.show_in_custom_object_detail_list.label',
-                    ],
-                ],
-                [
-                    'showInContactDetailList',
-                    YesNoButtonGroupType::class,
-                    [
-                        'label' => 'custom.field.show_in_contact_detail_list.label',
-                    ],
-                ],
-                [
-                    'isUniqueIdentifier',
-                    YesNoButtonGroupType::class,
-                    [
-                        'label' => 'custom.field.is_unique_identifier.label',
-                        'attr'  => [
-                            'data-toggle-button' => true,
-                            'tooltip'            => 'custom.field.help.is_unique_identifier',
-                        ],
-                    ],
-                ]
-            );
+                ], $parameters[2]);
+            }
+            return $this->formBuilder;
+        });
 
         $this->formBuilder->expects($this->once())
             ->method('get')

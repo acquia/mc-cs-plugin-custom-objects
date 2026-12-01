@@ -20,24 +20,27 @@ class CustomFieldTypePassTest extends \PHPUnit\Framework\TestCase
             ->method('findTaggedServiceIds')
             ->with('custom.field.type')
             ->willReturn(['int.type' => [], 'text.type' => []]);
+        $matcher = $this->exactly(3);
 
-        $containerBuilder->expects($this->exactly(3))
-            ->method('findDefinition')
-            ->withConsecutive(
-                ['custom_field.type.provider'],
-                ['int.type'],
-                ['text.type']
-            )
-            ->willReturnOnConsecutiveCalls(
-                $definition
-            );
-
+        $containerBuilder->expects($matcher)
+            ->method('findDefinition')->willReturnCallback(function (...$parameters) use ($matcher, $definition) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame('custom_field.type.provider', $parameters[0]);
+                return $definition;
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame('int.type', $parameters[0]);
+                return $definition;
+            }
+            if ($matcher->numberOfInvocations() === 3) {
+                $this->assertSame('text.type', $parameters[0]);
+                return $definition;
+            }
+        });
         $definition->expects($this->exactly(2))
             ->method('addMethodCall')
-            ->withConsecutive(
-                ['addType'],
-                ['addType']
-            );
+            ->with('addType', $this->anything())
+            ->willReturnSelf();
 
         $customFieldTypePass->process($containerBuilder);
     }

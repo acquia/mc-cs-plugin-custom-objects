@@ -17,13 +17,24 @@ use MauticPlugin\CustomObjectsBundle\Event\CustomItemXrefEntityDiscoveryEvent;
 use MauticPlugin\CustomObjectsBundle\Event\CustomItemXrefEntityEvent;
 use MauticPlugin\CustomObjectsBundle\Repository\CustomItemRepository;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use UnexpectedValueException;
 
 class CustomItemXrefCustomItemSubscriber implements EventSubscriberInterface
 {
-    public function __construct(
-        private EntityManager $entityManager,
-        private CustomItemRepository $customItemRepository
-    ) {
+    /**
+     * @var EntityManager
+     */
+    private $entityManager;
+
+    /**
+     * @var CustomItemRepository
+     */
+    private $customItemRepository;
+
+    public function __construct(EntityManager $entityManager, CustomItemRepository $customItemRepository)
+    {
+        $this->entityManager        = $entityManager;
+        $this->customItemRepository = $customItemRepository;
     }
 
     /**
@@ -70,7 +81,7 @@ class CustomItemXrefCustomItemSubscriber implements EventSubscriberInterface
     }
 
     /**
-     * @throws \UnexpectedValueException
+     * @throws UnexpectedValueException
      * @throws ORMException
      */
     public function onEntityLinkDiscovery(CustomItemXrefEntityDiscoveryEvent $event): void
@@ -78,7 +89,7 @@ class CustomItemXrefCustomItemSubscriber implements EventSubscriberInterface
         if ('customItem' === $event->getEntityType()) {
             try {
                 $xRef = $this->getXrefEntity($event->getCustomItem()->getId(), $event->getEntityId());
-            } catch (NoResultException) {
+            } catch (NoResultException $e) {
                 /** @var CustomItem $customItemB */
                 $customItemB = $this->entityManager->getReference(CustomItem::class, $event->getEntityId());
                 $xRef        = new CustomItemXrefCustomItem($event->getCustomItem(), $customItemB);

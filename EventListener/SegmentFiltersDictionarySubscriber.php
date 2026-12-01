@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace MauticPlugin\CustomObjectsBundle\EventListener;
 
+use Doctrine\Bundle\DoctrineBundle\Registry;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\Exception;
-use Doctrine\Persistence\ManagerRegistry;
 use Mautic\LeadBundle\Event\SegmentDictionaryGenerationEvent;
 use Mautic\LeadBundle\LeadEvents;
 use Mautic\LeadBundle\Segment\Query\QueryBuilder;
@@ -21,10 +20,20 @@ class SegmentFiltersDictionarySubscriber implements EventSubscriberInterface
 {
     use DbalQueryTrait;
 
-    public function __construct(
-        private ManagerRegistry $doctrineRegistry,
-        private ConfigProvider $configProvider
-    ) {
+    /**
+     * @var Registry
+     */
+    private $doctrineRegistry;
+
+    /**
+     * @var ConfigProvider
+     */
+    private $configProvider;
+
+    public function __construct(Registry $registry, ConfigProvider $configProvider)
+    {
+        $this->doctrineRegistry = $registry;
+        $this->configProvider   = $configProvider;
     }
 
     /**
@@ -38,7 +47,6 @@ class SegmentFiltersDictionarySubscriber implements EventSubscriberInterface
     }
 
     /**
-     * @throws Exception
      */
     public function onGenerateSegmentDictionary(SegmentDictionaryGenerationEvent $event): void
     {

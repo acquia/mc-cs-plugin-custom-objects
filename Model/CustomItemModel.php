@@ -4,58 +4,91 @@ declare(strict_types=1);
 
 namespace MauticPlugin\CustomObjectsBundle\Model;
 
-use Doctrine\DBAL\Query\QueryBuilder as DbalQueryBuilder;
-use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\LoggerInterface;
+use UnexpectedValueException;
 use Doctrine\ORM\QueryBuilder;
-use Mautic\CoreBundle\Doctrine\Helper\FulltextKeyword;
+use Doctrine\ORM\EntityManager;
+use Mautic\CoreBundle\Model\FormModel;
+use Mautic\CoreBundle\Helper\UserHelper;
+use Mautic\CoreBundle\Helper\DateTimeHelper;
+use Mautic\CoreBundle\Translation\Translator;
 use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
-use Mautic\CoreBundle\Helper\DateTimeHelper;
-use Mautic\CoreBundle\Helper\UserHelper;
-use Mautic\CoreBundle\Model\FormModel;
-use Mautic\CoreBundle\Security\Permissions\CorePermissions;
-use Mautic\CoreBundle\Translation\Translator;
-use MauticPlugin\CustomObjectsBundle\CustomItemEvents;
-use MauticPlugin\CustomObjectsBundle\DTO\CustomItemFieldListData;
 use MauticPlugin\CustomObjectsBundle\DTO\TableConfig;
-use MauticPlugin\CustomObjectsBundle\Entity\CustomFieldValueInterface;
-use MauticPlugin\CustomObjectsBundle\Entity\CustomFieldValueOption;
-use MauticPlugin\CustomObjectsBundle\Entity\CustomFieldValueText;
+use Mautic\CoreBundle\Doctrine\Helper\FulltextKeyword;
+use MauticPlugin\CustomObjectsBundle\CustomItemEvents;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomItem;
-use MauticPlugin\CustomObjectsBundle\Entity\CustomItemXrefInterface;
+use Doctrine\DBAL\Query\QueryBuilder as DbalQueryBuilder;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomObject;
+use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use MauticPlugin\CustomObjectsBundle\Event\CustomItemEvent;
-use MauticPlugin\CustomObjectsBundle\Event\CustomItemListDbalQueryEvent;
-use MauticPlugin\CustomObjectsBundle\Event\CustomItemListQueryEvent;
-use MauticPlugin\CustomObjectsBundle\Event\CustomItemXrefEntityDiscoveryEvent;
-use MauticPlugin\CustomObjectsBundle\Event\CustomItemXrefEntityEvent;
-use MauticPlugin\CustomObjectsBundle\Exception\ForbiddenException;
-use MauticPlugin\CustomObjectsBundle\Exception\InvalidValueException;
-use MauticPlugin\CustomObjectsBundle\Exception\NotFoundException;
-use MauticPlugin\CustomObjectsBundle\Provider\CustomItemPermissionProvider;
-use MauticPlugin\CustomObjectsBundle\Repository\CustomItemRepository;
-use Psr\Log\LoggerInterface;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
+use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use MauticPlugin\CustomObjectsBundle\DTO\CustomItemFieldListData;
+use MauticPlugin\CustomObjectsBundle\Entity\CustomFieldValueText;
+use MauticPlugin\CustomObjectsBundle\Exception\NotFoundException;
+use MauticPlugin\CustomObjectsBundle\Exception\ForbiddenException;
+use MauticPlugin\CustomObjectsBundle\Entity\CustomFieldValueOption;
+use MauticPlugin\CustomObjectsBundle\Entity\CustomItemXrefInterface;
+use MauticPlugin\CustomObjectsBundle\Event\CustomItemListQueryEvent;
+use MauticPlugin\CustomObjectsBundle\Event\CustomItemXrefEntityEvent;
+use MauticPlugin\CustomObjectsBundle\Exception\InvalidValueException;
+use MauticPlugin\CustomObjectsBundle\Repository\CustomItemRepository;
+use MauticPlugin\CustomObjectsBundle\Entity\CustomFieldValueInterface;
+use MauticPlugin\CustomObjectsBundle\Event\CustomItemListDbalQueryEvent;
+use MauticPlugin\CustomObjectsBundle\Provider\CustomItemPermissionProvider;
+use MauticPlugin\CustomObjectsBundle\Event\CustomItemXrefEntityDiscoveryEvent;
 
 class CustomItemModel extends FormModel
 {
+    /**
+     * @var EntityManager
+     */
+    private $entityManager;
+
+    /**
+     * @var CustomItemRepository
+     */
+    private $customItemRepository;
+
+    /**
+     * @var CustomItemPermissionProvider
+     */
+    private $permissionProvider;
+
+    /**
+     * @var CustomFieldValueModel
+     */
+    private $customFieldValueModel;
+
+    /**
+     * @var ValidatorInterface
+     */
+    private $validator;
+
     public function __construct(
-        EntityManagerInterface $em,
-        CorePermissions $security,
+        EntityManager $entityManager,
+        CustomItemRepository $customItemRepository,
+        CustomItemPermissionProvider $permissionProvider,
+        UserHelper $userHelper,
+        CustomFieldValueModel $customFieldValueModel,
         EventDispatcherInterface $dispatcher,
+        ValidatorInterface $validator,
+        CorePermissions $security,
         UrlGeneratorInterface $router,
         Translator $translator,
-        UserHelper $userHelper,
-        LoggerInterface $logger,
+        LoggerInterface $mauticLogger,
         CoreParametersHelper $coreParametersHelper,
-        private CustomItemRepository $customItemRepository,
-        private CustomItemPermissionProvider $permissionProvider,
-        private CustomFieldValueModel $customFieldValueModel,
-        private ValidatorInterface $validator,
     ) {
-        parent::__construct($em, $security, $dispatcher, $router, $translator, $userHelper, $logger, $coreParametersHelper);
+        $this->entityManager         = $entityManager;
+        $this->customItemRepository  = $customItemRepository;
+        $this->permissionProvider    = $permissionProvider;
+        $this->userHelper            = $userHelper;
+        $this->customFieldValueModel = $customFieldValueModel;
+        $this->dispatcher            = $dispatcher;
+        $this->validator             = $validator;
+        parent::__construct($entityManager, $security, $dispatcher, $router, $translator, $userHelper, $mauticLogger, $coreParametersHelper);
     }
 
     public function save(CustomItem $customItem, bool $dryRun = false): CustomItem
@@ -85,7 +118,7 @@ class CustomItemModel extends FormModel
         if (!$dryRun) {
             if ($customItem->isNew()) {
                 // Custom item is new so we need to upsert it to atomically find whether it exists based on unique fields or not.
-                $this->em->detach($customItem);
+                $this->entityManager->detach($customItem);
                 $this->customItemRepository->upsert($customItem);
 
                 // We need to re-attach the entity to the entity manager so that it can be saved by the rest of the code.
@@ -102,8 +135,8 @@ class CustomItemModel extends FormModel
                     $customItem->addCustomFieldValue($customFieldValue);
                 }
             } else {
-                $this->em->persist($customItem);
-                $this->em->flush();
+                $this->entityManager->persist($customItem);
+                $this->entityManager->flush();
             }
 
             $customItem->getCustomFieldValues()->map(
@@ -135,7 +168,7 @@ class CustomItemModel extends FormModel
     }
 
     /**
-     * @throws \UnexpectedValueException
+     * @throws UnexpectedValueException
      */
     public function linkEntity(CustomItem $customItem, string $entityType, int $entityId): CustomItemXrefInterface
     {
@@ -144,7 +177,7 @@ class CustomItemModel extends FormModel
         $this->dispatcher->dispatch($event, CustomItemEvents::ON_CUSTOM_ITEM_LINK_ENTITY_DISCOVERY);
 
         if (!$event->getXrefEntity() instanceof CustomItemXrefInterface) {
-            throw new \UnexpectedValueException("Entity {$entityType} was not able to be linked to {$customItem->getName()} ({$customItem->getId()})");
+            throw new UnexpectedValueException("Entity {$entityType} was not able to be linked to {$customItem->getName()} ({$customItem->getId()})");
         }
 
         $this->dispatcher->dispatch(new CustomItemXrefEntityEvent($event->getXrefEntity()), CustomItemEvents::ON_CUSTOM_ITEM_LINK_ENTITY);
@@ -153,7 +186,7 @@ class CustomItemModel extends FormModel
     }
 
     /**
-     * @throws \UnexpectedValueException
+     * @throws UnexpectedValueException
      */
     public function unlinkEntity(CustomItem $customItem, string $entityType, int $entityId): CustomItemXrefInterface
     {
@@ -162,7 +195,7 @@ class CustomItemModel extends FormModel
         $this->dispatcher->dispatch($event, CustomItemEvents::ON_CUSTOM_ITEM_LINK_ENTITY_DISCOVERY);
 
         if (!$event->getXrefEntity() instanceof CustomItemXrefInterface) {
-            throw new \UnexpectedValueException("Entity {$entityType} was not able to be unlinked from {$customItem->getName()} ({$customItem->getId()})");
+            throw new UnexpectedValueException("Entity {$entityType} was not able to be unlinked from {$customItem->getName()} ({$customItem->getId()})");
         }
 
         $this->dispatcher->dispatch(new CustomItemXrefEntityEvent($event->getXrefEntity()), CustomItemEvents::ON_CUSTOM_ITEM_UNLINK_ENTITY);
@@ -172,15 +205,15 @@ class CustomItemModel extends FormModel
 
     public function delete(CustomItem $customItem): void
     {
-        // take note of ID before doctrine wipes it out
+        //take note of ID before doctrine wipes it out
         $id    = $customItem->getId();
         $event = new CustomItemEvent($customItem);
         $this->dispatcher->dispatch($event, CustomItemEvents::ON_CUSTOM_ITEM_PRE_DELETE);
 
-        $this->em->remove($customItem);
-        $this->em->flush();
+        $this->entityManager->remove($customItem);
+        $this->entityManager->flush();
 
-        // set the id for use in events
+        //set the id for use in events
         $customItem->deletedId = $id;
         $this->dispatcher->dispatch($event, CustomItemEvents::ON_CUSTOM_ITEM_POST_DELETE);
     }
@@ -229,7 +262,7 @@ class CustomItemModel extends FormModel
             CustomItemEvents::ON_CUSTOM_ITEM_LIST_DBAL_QUERY
         );
 
-        return $queryBuilder->execute()->fetchAllAssociative();
+        return $queryBuilder->executeQuery()->fetchAllAssociative();
     }
 
     public function getCountForTable(TableConfig $tableConfig): int
@@ -294,11 +327,17 @@ class CustomItemModel extends FormModel
      */
     public function getFieldListData(CustomObject $customObject, array $customItems, string $filterEntityType): ?CustomItemFieldListData
     {
-        $customFields = match ($filterEntityType) {
-            'customItem' => $customObject->getFieldsShowInCustomObjectDetailList(),
-            'contact'    => $customObject->getFieldsShowInContactDetailList(),
-            default      => $customObject->getPublishedFields(),
-        };
+        switch ($filterEntityType) {
+            case 'customItem':
+                $customFields = $customObject->getFieldsShowInCustomObjectDetailList();
+                break;
+            case 'contact':
+                $customFields = $customObject->getFieldsShowInContactDetailList();
+                break;
+            default:
+                $customFields = $customObject->getPublishedFields();
+                break;
+        }
 
         return $this->customFieldValueModel->getItemsListData($customFields, $customItems);
     }
@@ -323,7 +362,7 @@ class CustomItemModel extends FormModel
     }
 
     /**
-     * @throws \UnexpectedValueException
+     * @throws UnexpectedValueException
      */
     private function createListOrmQueryBuilder(TableConfig $tableConfig): QueryBuilder
     {
@@ -331,7 +370,7 @@ class CustomItemModel extends FormModel
 
         $customObjectId = $tableConfig->getParameter('customObjectId');
         $search         = $tableConfig->getParameter('search');
-        $queryBuilder   = $this->em->createQueryBuilder();
+        $queryBuilder   = $this->entityManager->createQueryBuilder();
         $queryBuilder   = $tableConfig->configureOrmQueryBuilder($queryBuilder);
 
         $queryBuilder->select(CustomItem::TABLE_ALIAS);
@@ -347,14 +386,14 @@ class CustomItemModel extends FormModel
     }
 
     /**
-     * @throws \UnexpectedValueException
+     * @throws UnexpectedValueException
      */
     private function createListDbalQueryBuilder(TableConfig $tableConfig): DbalQueryBuilder
     {
         $this->validateTableConfig($tableConfig);
 
         $customObjectId = $tableConfig->getParameter('customObjectId');
-        $queryBuilder   = $this->em->getConnection()->createQueryBuilder();
+        $queryBuilder   = $this->entityManager->getConnection()->createQueryBuilder();
         $queryBuilder   = $tableConfig->configureDbalQueryBuilder($queryBuilder);
 
         $queryBuilder->select(CustomItem::TABLE_ALIAS.'.*');
@@ -366,12 +405,12 @@ class CustomItemModel extends FormModel
     }
 
     /**
-     * @throws \UnexpectedValueException
+     * @throws UnexpectedValueException
      */
     private function validateTableConfig(TableConfig $tableConfig): void
     {
         if (empty($tableConfig->getParameter('customObjectId'))) {
-            throw new \UnexpectedValueException("customObjectId cannot be empty. It's required for permission management");
+            throw new UnexpectedValueException("customObjectId cannot be empty. It's required for permission management");
         }
     }
 
@@ -393,7 +432,7 @@ class CustomItemModel extends FormModel
 
         try {
             $this->permissionProvider->isGranted('viewother', $customObjectId);
-        } catch (ForbiddenException) {
+        } catch (ForbiddenException $e) {
             $queryBuilder->andWhere(CustomItem::TABLE_ALIAS.'.createdBy', $user->getId());
         }
 
@@ -402,12 +441,12 @@ class CustomItemModel extends FormModel
 
     private function applySearchFilter(QueryBuilder $queryBuilder, string $search): void
     {
-        $valueTextBuilder = $this->em->createQueryBuilder();
+        $valueTextBuilder = $this->entityManager->createQueryBuilder();
         $valueTextBuilder->select('IDENTITY(ValueText.customItem)');
         $valueTextBuilder->from(CustomFieldValueText::class, 'ValueText');
         $valueTextBuilder->andWhere('MATCH (ValueText.value) AGAINST (:search BOOLEAN) > 0');
 
-        $valueOptionBuilder = $this->em->createQueryBuilder();
+        $valueOptionBuilder = $this->entityManager->createQueryBuilder();
         $valueOptionBuilder->select('IDENTITY(ValueOption.customItem)');
         $valueOptionBuilder->from(CustomFieldValueOption::class, 'ValueOption');
         $valueOptionBuilder->andWhere('MATCH (ValueOption.value) AGAINST (:search BOOLEAN) > 0');

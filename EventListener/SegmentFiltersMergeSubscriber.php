@@ -11,8 +11,11 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 
 class SegmentFiltersMergeSubscriber implements EventSubscriberInterface
 {
-    public function __construct(private ConfigProvider $configProvider)
+    private ConfigProvider $configProvider;
+
+    public function __construct(ConfigProvider $configProvider)
     {
+        $this->configProvider = $configProvider;
     }
 
     /**
@@ -26,7 +29,8 @@ class SegmentFiltersMergeSubscriber implements EventSubscriberInterface
              * When \Mautic\LeadBundle\LeadEvents::LIST_FILTERS_MERGE is available in mautic\mautic,
              * we can use it here instead of string.
              */
-            \Mautic\LeadBundle\LeadEvents::LIST_FILTERS_MERGE => 'mergeCustomObjectFilters',
+            // \Mautic\LeadBundle\LeadEvents::LIST_FILTERS_MERGE => 'mergeCustomObjectFilters'
+            'mautic.list_filters_merge' => 'mergeCustomObjectFilters',
         ];
     }
 

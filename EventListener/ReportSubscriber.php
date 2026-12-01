@@ -18,7 +18,7 @@ use MauticPlugin\CustomObjectsBundle\Entity\CustomObject;
 use MauticPlugin\CustomObjectsBundle\Report\ReportColumnsBuilder;
 use MauticPlugin\CustomObjectsBundle\Repository\CustomObjectRepository;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
-use Symfony\Contracts\Translation\TranslatorInterface;
+use Mautic\CoreBundle\Translation\Translator;
 
 class ReportSubscriber implements EventSubscriberInterface
 {
@@ -35,15 +35,43 @@ class ReportSubscriber implements EventSubscriberInterface
     public const USERS_TABLE_ALIAS                        = 'u';
     public const COMPANIES_TABLE_ALIAS                    = 'comp';
 
-    private ?ArrayCollection $customObjects = null;
+    /**
+     * @var ArrayCollection
+     */
+    private $customObjects;
 
-    public function __construct(
-        private CustomObjectRepository $customObjectRepository,
-        private FieldsBuilder $fieldsBuilder,
-        private CompanyReportData $companyReportData,
-        private ReportHelper $reportHelper,
-        private TranslatorInterface $translator
-    ) {
+    /**
+     * @var CustomObjectRepository
+     */
+    private $customObjectRepository;
+
+    /**
+     * @var FieldsBuilder
+     */
+    private $fieldsBuilder;
+
+    /**
+     * @var CompanyReportData
+     */
+    private $companyReportData;
+
+    /**
+     * @var ReportHelper
+     */
+    private $reportHelper;
+
+    /**
+     * @var Translator
+     */
+    private $translator;
+
+    public function __construct(CustomObjectRepository $customObjectRepository, FieldsBuilder $fieldsBuilder, CompanyReportData $companyReportData, ReportHelper $reportHelper, Translator $translator)
+    {
+        $this->customObjectRepository = $customObjectRepository;
+        $this->fieldsBuilder          = $fieldsBuilder;
+        $this->companyReportData      = $companyReportData;
+        $this->reportHelper           = $reportHelper;
+        $this->translator             = $translator;
     }
 
     private function getCustomObjects(): ArrayCollection
@@ -62,8 +90,10 @@ class ReportSubscriber implements EventSubscriberInterface
         foreach ($parentCustomObjects as $parentCustomObject) {
             $this->customObjects->add($parentCustomObject);
             $childCustomObject = $allCustomObjects->filter(function (CustomObject $childCustomObject) use ($parentCustomObject): bool {
-                return $childCustomObject->getMasterObject() && $parentCustomObject->getId()
-                    === $childCustomObject->getMasterObject()->getId();
+                return $childCustomObject->getMasterObject() ?
+                    $parentCustomObject->getId() === $childCustomObject->getMasterObject()->getId()
+                    :
+                    false;
             })->first();
 
             if (!$childCustomObject) {
@@ -103,16 +133,13 @@ class ReportSubscriber implements EventSubscriberInterface
     private function getContexts(): array
     {
         return $this->getCustomObjects()
-            ->map(function (CustomObject $customObject): string {
+            ->map(function (CustomObject $customObject) {
                 return $this->getContext($customObject);
             })
             ->toArray();
     }
 
-    /**
-     * @return mixed[]
-     */
-    private function getStandardColumns(string $prefix): array
+    private function getStandardColumns(string $prefix)
     {
         return $this->reportHelper->getStandardColumns($prefix, ['description', 'publish_up', 'publish_down']);
     }
@@ -121,7 +148,7 @@ class ReportSubscriber implements EventSubscriberInterface
     {
         foreach ($columns as $alias => $column) {
             $columnLabel = $this->translator->trans($columns[$alias]['label']);
-            if (str_starts_with($columnLabel, $prefix)) {
+            if (0 === strpos($columnLabel, $prefix)) {
                 $columns[$alias]['label'] = $columnLabel;
                 // Don't add the prefix twice
                 continue;

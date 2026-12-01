@@ -12,8 +12,14 @@ abstract class AbstractPermissionProvider
 {
     public const BASE = 'undefined';
 
-    public function __construct(private CorePermissions $corePermissions)
+    /**
+     * @var CorePermissions
+     */
+    private $corePermissions;
+
+    public function __construct(CorePermissions $corePermissions)
     {
+        $this->corePermissions = $corePermissions;
     }
 
     /**
@@ -34,7 +40,7 @@ abstract class AbstractPermissionProvider
         if (!$this->corePermissions->hasEntityAccess(static::BASE.$permission.'own', static::BASE.$permission.'other', $entity->getCreatedBy())) {
             $entityId = method_exists($entity, 'getId') ? $entity->getId() : null;
 
-            throw new ForbiddenException($permission, $entity::class, $entityId);
+            throw new ForbiddenException($permission, get_class($entity), $entityId);
         }
     }
 

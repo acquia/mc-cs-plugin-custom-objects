@@ -16,31 +16,50 @@ use MauticPlugin\CustomObjectsBundle\Provider\CustomObjectPermissionProvider;
 use MauticPlugin\CustomObjectsBundle\Provider\SessionProviderFactory;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Response;
+use Doctrine\Persistence\ManagerRegistry;
+use Mautic\CoreBundle\Factory\ModelFactory;
+use Mautic\CoreBundle\Helper\UserHelper;
+use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use Mautic\CoreBundle\Translation\Translator;
+use Mautic\CoreBundle\Security\Permissions\CorePermissions;
+use Symfony\Component\HttpFoundation\RequestStack;
 
 class DeleteController extends CommonController
 {
-    public function deleteAction(
-        SessionProviderFactory $sessionProviderFactory,
-        CustomObjectModel $customObjectModel,
-        FlashBag $flashBag,
-        CustomObjectPermissionProvider $permissionProvider,
-        EventDispatcherInterface $eventDispatcher,
-        int $objectId
-    ): Response {
-        $controller = 'MauticPlugin\CustomObjectsBundle\Controller\CustomObject\ListController:listAction';
+    public function __construct(
+        ManagerRegistry $doctrine,
+        ModelFactory $modelFactory,
+        UserHelper $userHelper,
+        CoreParametersHelper $coreParametersHelper,
+        EventDispatcherInterface $dispatcher,
+        Translator $translator,
+        private FlashBag $flashBag,
+        private RequestStack $requestStack,
+        CorePermissions $security,
+        private CustomObjectModel $customObjectModel,
+        private SessionProviderFactory $sessionProviderFactory,
+        private CustomObjectPermissionProvider $permissionProvider,
+        private EventDispatcherInterface $eventDispatcher
+    ) {
+        parent::__construct($doctrine, $modelFactory, $userHelper, $coreParametersHelper, $dispatcher, $translator, $flashBag, $requestStack, $security);
+    }
+
+    public function deleteAction(int $objectId): Response
+    {
+        $controller = 'MauticPlugin\CustomObjectsBundle\Controller\CustomObject\ListController::listAction';
         $page       = [
-            'page' => $sessionProviderFactory->createObjectProvider()->getPage(),
+            'page' => $this->sessionProviderFactory->createObjectProvider()->getPage(),
         ];
 
         try {
-            $customObject          = $customObjectModel->fetchEntity($objectId);
+            $customObject          = $this->customObjectModel->fetchEntity($objectId);
             $translationParameters = [
                 '%name%' => $customObject->getName(),
                 '%id%'   => $customObject->getId(),
             ];
 
-            $permissionProvider->canDelete($customObject);
-            $customObjectModel->checkIfTheCustomObjectIsUsedInSegmentFilters($customObject);
+            $this->permissionProvider->canDelete($customObject);
+            $this->customObjectModel->checkIfTheCustomObjectIsUsedInSegmentFilters($customObject);
         } catch (NotFoundException $e) {
             return $this->notFound($e->getMessage());
         } catch (ForbiddenException $e) {
@@ -52,7 +71,7 @@ class DeleteController extends CommonController
             }
 
             $translationParameters['%segments%'] = implode(', ', $segments);
-            $flashBag->add('custom.object.error.used.in.segments', $translationParameters, FlashBag::LEVEL_ERROR);
+            $this->flashBag->add('custom.object.error.used.in.segments', $translationParameters, FlashBag::LEVEL_ERROR);
 
             return $this->forward(
                 $controller,
@@ -61,8 +80,8 @@ class DeleteController extends CommonController
         }
 
         $customObjectEvent = new CustomObjectEvent($customObject);
-        $customObjectEvent->setFlashBag($flashBag);
-        $eventDispatcher->dispatch($customObjectEvent, CustomObjectEvents::ON_CUSTOM_OBJECT_USER_PRE_DELETE);
+        $customObjectEvent->setFlashBag($this->flashBag);
+        $this->eventDispatcher->dispatch(new CustomObjectEvent($customObject), CustomObjectEvents::ON_CUSTOM_OBJECT_USER_PRE_DELETE);
 
         return $this->forward(
             $controller,

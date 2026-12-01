@@ -10,14 +10,15 @@ use Mautic\IntegrationsBundle\Migration\AbstractMigration;
 
 class Version_0_0_17 extends AbstractMigration
 {
-    private ?Schema $schema = null;
+    /** @var Schema */
+    private $schema;
 
     protected function isApplicable(Schema $schema): bool
     {
         $this->schema = $schema;
         try {
             return !$this->schema->getTable($this->concatPrefix('custom_object'))->hasForeignKey('FK_CO_RELATIONSHIP_OBJECT');
-        } catch (SchemaException) {
+        } catch (SchemaException $e) {
             return false;
         }
     }

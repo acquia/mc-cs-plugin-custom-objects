@@ -12,7 +12,7 @@ use MauticPlugin\CustomObjectsBundle\Entity\CustomItem;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomObject;
 use MauticPlugin\CustomObjectsBundle\Model\CustomItemModel;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Contracts\Translation\TranslatorInterface;
+use Mautic\CoreBundle\Translation\Translator;
 
 final class CustomItemFunctionalTest extends AbstractApiPlatformFunctionalTest
 {
@@ -55,7 +55,7 @@ final class CustomItemFunctionalTest extends AbstractApiPlatformFunctionalTest
     /**
      * @return iterable<int, mixed>
      */
-    public function getCustomItemsDataProvider(): iterable
+    public static function getCustomItemsDataProvider(): iterable
     {
         yield [['viewother'], Response::HTTP_OK];
 
@@ -115,7 +115,7 @@ final class CustomItemFunctionalTest extends AbstractApiPlatformFunctionalTest
     /**
      * @return iterable<int, mixed>
      */
-    public function postCustomItemsDataProvider(): iterable
+    public static function postCustomItemsDataProvider(): iterable
     {
         yield [['create'], Response::HTTP_CREATED];
 
@@ -160,7 +160,7 @@ final class CustomItemFunctionalTest extends AbstractApiPlatformFunctionalTest
     /**
      * @return iterable<int, mixed>
      */
-    public function putCustomItemsDataProvider(): iterable
+    public static function putCustomItemsDataProvider(): iterable
     {
         yield [['editother'], Response::HTTP_OK];
 
@@ -233,7 +233,7 @@ final class CustomItemFunctionalTest extends AbstractApiPlatformFunctionalTest
     /**
      * @return iterable<int, mixed>
      */
-    public function deleteCustomItemsDataProvider(): iterable
+    public static function deleteCustomItemsDataProvider(): iterable
     {
         yield [['deleteother'], Response::HTTP_NO_CONTENT];
 
@@ -293,7 +293,7 @@ final class CustomItemFunctionalTest extends AbstractApiPlatformFunctionalTest
 
     private function createCustomField(CustomObject $customObject): CustomField
     {
-        $translatorMock             = $this->createMock(TranslatorInterface::class);
+        $translatorMock             = $this->createMock(Translator::class);
         $filterOperatorProviderMock = $this->createMock(FilterOperatorProviderInterface::class);
         $customFieldType            = new TextType($translatorMock, $filterOperatorProviderMock);
         $customField                = new CustomField();

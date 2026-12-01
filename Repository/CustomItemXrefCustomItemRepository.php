@@ -4,10 +4,18 @@ declare(strict_types=1);
 
 namespace MauticPlugin\CustomObjectsBundle\Repository;
 
+use Mautic\CoreBundle\Entity\CommonRepository;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomItemXrefCustomItem;
-
-class CustomItemXrefCustomItemRepository extends CustomCommonRepository
+use Doctrine\Persistence\ManagerRegistry;
+/**
+ * @extends CommonRepository<CustomItemXrefCustomItem>
+ */
+class CustomItemXrefCustomItemRepository extends CommonRepository
 {
+    public function __construct(ManagerRegistry $registry)
+    {
+        parent::__construct($registry, CustomItemXrefCustomItem::class);
+    }
     public function deleteAllLinksForCustomItem(int $customItemId): void
     {
         $queryBuilder = $this->createQueryBuilder(CustomItemXrefCustomItem::TABLE_ALIAS);

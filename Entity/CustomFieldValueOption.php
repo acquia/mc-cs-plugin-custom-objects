@@ -14,15 +14,7 @@ use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 class CustomFieldValueOption extends AbstractCustomFieldValue
 {
     /**
-     * The identifier of the record, used by Doctrine ORM.
-     *
      * @var int|null
-     *
-     * @ORM\Id
-     *
-     * @ORM\Column(type="integer")
-     *
-     * @ORM\GeneratedValue
      */
     private $id;
 
@@ -67,7 +59,7 @@ class CustomFieldValueOption extends AbstractCustomFieldValue
     /**
      * @param mixed $value
      */
-    public function addValue($value = null): void
+    public function addValue($value = null)
     {
         if (!$this->value) {
             $this->value = [];
@@ -83,7 +75,7 @@ class CustomFieldValueOption extends AbstractCustomFieldValue
     /**
      * @param mixed $value
      */
-    public function setValue($value = null): void
+    public function setValue($value = null)
     {
         if (is_array($value)) {
             $value = array_unique($value);

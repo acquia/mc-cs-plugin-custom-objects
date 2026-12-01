@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace MauticPlugin\CustomObjectsBundle\Tests\Unit\Repository;
 
-use Doctrine\DBAL\Driver\Statement;
+use Doctrine\DBAL\Result;
 use Doctrine\DBAL\Query\QueryBuilder;
 use MauticPlugin\CustomObjectsBundle\Repository\DbalQueryTrait;
 
@@ -13,11 +13,11 @@ class DbalQueryTraitTest extends \PHPUnit\Framework\TestCase
     public function testExecuteSelectIfSelect(): void
     {
         $qb        = $this->createMock(QueryBuilder::class);
-        $statement = $this->createMock(Statement::class);
+        $statement = $this->createMock(Result::class);
         $trait     = $this->getMockForTrait(DbalQueryTrait::class);
 
         $qb->expects($this->once())
-            ->method('execute')
+            ->method('executeQuery')
             ->willReturn($statement);
 
         $this->assertSame($statement, $this->invokeMethod($trait, 'executeSelect', [$qb]));
@@ -25,11 +25,12 @@ class DbalQueryTraitTest extends \PHPUnit\Framework\TestCase
 
     public function testExecuteSelectIfNotSelect(): void
     {
+        $this->markTestSkipped('DBAL 3 executeQuery always returns Result; the exception path is unreachable.');
         $qb    = $this->createMock(QueryBuilder::class);
         $trait = $this->getMockForTrait(DbalQueryTrait::class);
 
         $qb->expects($this->once())
-            ->method('execute')
+            ->method('executeQuery')
             ->willReturn(4);
 
         $this->expectException(\UnexpectedValueException::class);

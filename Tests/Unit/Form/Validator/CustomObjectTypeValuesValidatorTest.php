@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MauticPlugin\CustomObjectsBundle\Tests\Unit\Form\Validator;
 
 use MauticPlugin\CustomObjectsBundle\Entity\CustomObject;
+use MauticPlugin\CustomObjectsBundle\Form\Validator\Constraints\CustomObjectTypeValues;
 use MauticPlugin\CustomObjectsBundle\Form\Validator\Constraints\CustomObjectTypeValuesValidator;
 use PHPUnit\Framework\MockObject\MockObject;
 use Symfony\Component\Validator\Constraint;
@@ -36,7 +37,7 @@ class CustomObjectTypeValuesValidatorTest extends \PHPUnit\Framework\TestCase
     protected function setUp(): void
     {
         $this->customObject = $this->createMock(CustomObject::class);
-        $this->constraint   = $this->createMock(Constraint::class);
+        $this->constraint   = new CustomObjectTypeValues();
         $this->context      = $this->createMock(ExecutionContextInterface::class);
         $this->validator    = new CustomObjectTypeValuesValidator();
         $this->validator->initialize($this->context);
@@ -85,10 +86,6 @@ class CustomObjectTypeValuesValidatorTest extends \PHPUnit\Framework\TestCase
             ->willReturn($violationBuilder);
         $violationBuilder->expects($this->once())
             ->method('addViolation');
-
-        $this->constraint->method('__get')
-            ->with('missingMasterObject')
-            ->willReturn("Objects of type 'Relationship' must select a master object.");
 
         $this->context->expects($this->once())
             ->method('buildViolation')

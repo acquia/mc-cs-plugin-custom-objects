@@ -10,14 +10,14 @@ use MauticPlugin\CustomObjectsBundle\Entity\CustomObject;
 use MauticPlugin\CustomObjectsBundle\Helper\LockFlashMessageHelper;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Routing\Router;
-use Symfony\Contracts\Translation\TranslatorInterface;
+use Mautic\CoreBundle\Translation\Translator;
 
 class LockFlashMessageHelperTest extends TestCase
 {
     public function testAddFlash(): void
     {
         $coreParametersHelper = $this->createMock(CoreParametersHelper::class);
-        $translator           = $this->createMock(TranslatorInterface::class);
+        $translator           = $this->createMock(Translator::class);
         $flashBag             = $this->createMock(FlashBag::class);
         $router               = $this->createMock(Router::class);
 
@@ -67,16 +67,40 @@ class LockFlashMessageHelperTest extends TestCase
                 ]
             )
             ->willReturn($contactUrl);
+        $matcher = $this->exactly(3);
 
-        $coreParametersHelper
-            ->method('get')
-            ->withConsecutive(['date_format_dateonly'], ['date_format_timeonly'], ['date_format_full'])
-            ->willReturnOnConsecutiveCalls($dateFormat1, $dateFormat2, $dateFormat3);
+        $coreParametersHelper->expects($matcher)
+            ->method('get')->willReturnCallback(function (...$parameters) use ($matcher, $dateFormat1, $dateFormat2, $dateFormat3) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame('date_format_dateonly', $parameters[0]);
+                return $dateFormat1;
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame('date_format_timeonly', $parameters[0]);
+                return $dateFormat2;
+            }
+            if ($matcher->numberOfInvocations() === 3) {
+                $this->assertSame('date_format_full', $parameters[0]);
+                return $dateFormat3;
+            }
+        });
+        $matcher = $this->exactly(3);
 
-        $checkedOut
-            ->method('format')
-            ->withConsecutive([$dateFormat1], [$dateFormat2], [$dateFormat3])
-            ->willReturnOnConsecutiveCalls('1', '2', '3');
+        $checkedOut->expects($matcher)
+            ->method('format')->willReturnCallback(function (...$parameters) use ($matcher, $dateFormat1, $dateFormat2, $dateFormat3) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame($dateFormat1, $parameters[0]);
+                return '1';
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame($dateFormat2, $parameters[0]);
+                return '2';
+            }
+            if ($matcher->numberOfInvocations() === 3) {
+                $this->assertSame($dateFormat3, $parameters[0]);
+                return '3';
+            }
+        });
 
         $flashBag->expects($this->once())
             ->method('add')

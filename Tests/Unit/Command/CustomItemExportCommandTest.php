@@ -24,14 +24,15 @@ class CustomItemExportCommandTest extends CustomObjectTestCase
     {
         parent::setUp();
 
-        $this->customItemModel = self::$container->get('mautic.custom.model.item');
+        $this->customItemModel = self::getContainer()->get('mautic.custom.model.item');
 
         $this->createMockData();
     }
 
     public function testCustomItemExport(): void
     {
-        $this->client->enableProfiler();
+        $client = $this->client;
+        $client->enableProfiler();
 
         $commandTester = $this->getCustomItemExportCommandTester();
         $this->em->clear();

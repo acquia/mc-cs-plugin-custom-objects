@@ -20,7 +20,6 @@ use MauticPlugin\CustomObjectsBundle\Entity\CustomItem;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomItemXrefContact;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomObject;
 use MauticPlugin\CustomObjectsBundle\Repository\CustomItemXrefContactRepository;
-use PHPUnit\Framework\MockObject\MockObject;
 
 class CustomItemXrefContactRepositoryTest extends \PHPUnit\Framework\TestCase
 {
@@ -40,14 +39,11 @@ class CustomItemXrefContactRepositoryTest extends \PHPUnit\Framework\TestCase
      */
     private $repository;
 
-    /**
-     * @var MockObject|ManagerRegistry
-     */
-    private $registry;
-
     protected function setUp(): void
     {
         parent::setUp();
+
+        defined('MAUTIC_TABLE_PREFIX') || define('MAUTIC_TABLE_PREFIX', '');
 
         $this->entityManager        = $this->createMock(EntityManager::class);
         $this->classMetadata        = $this->createMock(ClassMetadata::class);
@@ -59,13 +55,11 @@ class CustomItemXrefContactRepositoryTest extends \PHPUnit\Framework\TestCase
         $this->expr                 = $this->createMock(Expr::class);
         $this->expressionBuilder    = $this->createMock(ExpressionBuilder::class);
         $this->query                = $this->createMock(AbstractQuery::class);
-        $this->registry             = $this->createMock(ManagerRegistry::class);
-        $this->repository           = new CustomItemXrefContactRepository(
-            $this->registry,
-        );
-
-        $this->registry->method('getManagerForClass')->willReturn($this->entityManager);
         $this->entityManager->method('getClassMetadata')->willReturn($this->classMetadata);
+        $registry = $this->createMock(ManagerRegistry::class);
+        $registry->method('getManagerForClass')->willReturn($this->entityManager);
+        $this->repository           = new CustomItemXrefContactRepository($registry);
+
         $this->entityManager->method('createQueryBuilder')->willReturn($this->queryBuilder);
         $this->entityManager->method('getConnection')->willReturn($this->connection);
         $this->connection->method('createQueryBuilder')->willReturn($this->queryBuilderDbal);
@@ -89,10 +83,17 @@ class CustomItemXrefContactRepositoryTest extends \PHPUnit\Framework\TestCase
         $this->contact->expects($this->once())
             ->method('getId')
             ->willReturn($contactId);
+        $matcher = $this->exactly(2);
 
-        $this->queryBuilder->expects($this->exactly(2))
-            ->method('select')
-            ->withConsecutive([CustomItemXrefContact::TABLE_ALIAS], [CustomObject::TABLE_ALIAS.'.id']);
+        $this->queryBuilder->expects($matcher)
+            ->method('select')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame(CustomItemXrefContact::TABLE_ALIAS, $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame(CustomObject::TABLE_ALIAS.'.id', $parameters[0]);
+            }
+        });
 
         $this->queryBuilder->expects($this->once())
             ->method('addSelect')
@@ -101,13 +102,19 @@ class CustomItemXrefContactRepositoryTest extends \PHPUnit\Framework\TestCase
         $this->queryBuilder->expects($this->once())
             ->method('from')
             ->with(null, 'CustomItemXrefContact', null);
+        $matcher = $this->exactly(2);
 
-        $this->queryBuilder->expects($this->exactly(2))
-            ->method('innerJoin')
-            ->withConsecutive(
-                [CustomItemXrefContact::TABLE_ALIAS.'.customItem', CustomItem::TABLE_ALIAS],
-                [CustomItem::TABLE_ALIAS.'.customObject', CustomObject::TABLE_ALIAS]
-            );
+        $this->queryBuilder->expects($matcher)
+            ->method('innerJoin')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame(CustomItemXrefContact::TABLE_ALIAS.'.customItem', $parameters[0]);
+                $this->assertSame(CustomItem::TABLE_ALIAS, $parameters[1]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame(CustomItem::TABLE_ALIAS.'.customObject', $parameters[0]);
+                $this->assertSame(CustomObject::TABLE_ALIAS, $parameters[1]);
+            }
+        });
 
         $this->queryBuilder->expects($this->once())
             ->method('where')

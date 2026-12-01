@@ -14,8 +14,20 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 
 class MenuSubscriber implements EventSubscriberInterface
 {
-    public function __construct(private CustomObjectModel $customObjectModel, private ConfigProvider $configProvider)
+    /**
+     * @var CustomObjectModel
+     */
+    private $customObjectModel;
+
+    /**
+     * @var ConfigProvider
+     */
+    private $configProvider;
+
+    public function __construct(CustomObjectModel $customObjectModel, ConfigProvider $configProvider)
     {
+        $this->customObjectModel = $customObjectModel;
+        $this->configProvider    = $configProvider;
     }
 
     /**
@@ -55,7 +67,7 @@ class MenuSubscriber implements EventSubscriberInterface
                 'items'    => [
                     'custom.object.title' => [
                         'access'    => 'custom_objects:custom_objects:view',
-                        'iconClass' => 'fa-list-alt',
+                        'iconClass' => 'ri-list-check-2',
                         'id'        => 'mautic_custom_object_list',
                     ],
                 ],
@@ -89,7 +101,7 @@ class MenuSubscriber implements EventSubscriberInterface
                         'id'        => CustomObjectRouteProvider::ROUTE_LIST,
                         'route'     => CustomObjectRouteProvider::ROUTE_LIST,
                         'access'    => 'custom_objects:custom_objects:view',
-                        'iconClass' => 'fa-list-alt',
+                        'iconClass' => 'ri-list-check-2',
                     ],
                 ],
             ]

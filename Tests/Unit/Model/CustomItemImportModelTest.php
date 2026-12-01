@@ -6,11 +6,6 @@ namespace MauticPlugin\CustomObjectsBundle\Tests\Unit\Model;
 
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\ORM\EntityManager;
-use Mautic\CoreBundle\Helper\CoreParametersHelper;
-use Mautic\CoreBundle\Helper\UserHelper;
-use Mautic\CoreBundle\Security\Permissions\CorePermissions;
-use Mautic\CoreBundle\Translation\Translator;
-use Mautic\CoreBundle\Twig\Helper\DateHelper;
 use Mautic\CoreBundle\Twig\Helper\FormatterHelper;
 use Mautic\LeadBundle\Entity\Import;
 use Mautic\LeadBundle\Entity\Lead;
@@ -28,9 +23,14 @@ use MauticPlugin\CustomObjectsBundle\Exception\NotFoundException;
 use MauticPlugin\CustomObjectsBundle\Model\CustomItemImportModel;
 use MauticPlugin\CustomObjectsBundle\Model\CustomItemModel;
 use PHPUnit\Framework\MockObject\MockObject;
-use Psr\Log\LoggerInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
+use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Mautic\CoreBundle\Translation\Translator;
+use Mautic\CoreBundle\Helper\UserHelper;
+use Psr\Log\LoggerInterface;
+use Mautic\CoreBundle\Helper\CoreParametersHelper;
 
 class CustomItemImportModelTest extends \PHPUnit\Framework\TestCase
 {
@@ -64,48 +64,14 @@ class CustomItemImportModelTest extends \PHPUnit\Framework\TestCase
     private $entityManager;
 
     /**
-     * @var MockObject|CorePermissions
-     */
-    private $security;
-
-    /**
-     * @var MockObject|EventDispatcherInterface
-     */
-    private $dispatcher;
-
-    /**
-     * @var MockObject|UrlGeneratorInterface
-     */
-    private $router;
-
-    /**
-     * @var MockObject|Translator
-     */
-    private $translator;
-
-    /**
-     * @var MockObject|UserHelper
-     */
-    private $userHelper;
-
-    /**
-     * @var MockObject|LoggerInterface
-     */
-    private $logger;
-
-    /**
-     * @var MockObject|CoreParametersHelper
-     */
-    private $coreParametersHelper;
-
-    private DateHelper $dateHelper;
-
-    /**
      * @var MockObject|CustomItemModel
      */
     private $customItemModel;
 
-    private FormatterHelper $formatterHelper;
+    /**
+     * @var MockObject|FormatterHelper
+     */
+    private $formatterHelper;
 
     /**
      * @var MockObject|CustomField
@@ -137,43 +103,26 @@ class CustomItemImportModelTest extends \PHPUnit\Framework\TestCase
         $this->import                 = $this->createMock(Import::class);
         $this->customItemModel        = $this->createMock(CustomItemModel::class);
         $this->entityManager          = $this->createMock(EntityManager::class);
-        $this->security               = $this->createMock(CorePermissions::class);
-        $this->dispatcher             = $this->createMock(EventDispatcherInterface::class);
-        $this->router                 = $this->createMock(UrlGeneratorInterface::class);
-        $this->translator             = $this->createMock(Translator::class);
-        $this->userHelper             = $this->createMock(UserHelper::class);
-        $this->logger                 = $this->createMock(LoggerInterface::class);
-        $this->coreParametersHelper   = $this->createMock(CoreParametersHelper::class);
-
-        $this->dateHelper             = new DateHelper(
-            'F j, Y g:i a T',
-            'D, M d',
-            'F j, Y',
-            'g:i a',
-            $this->translator,
-            $this->coreParametersHelper,
-        );
-
-        $this->formatterHelper        = new FormatterHelper(
-            $this->dateHelper,
-            $this->translator,
-        );
+        $this->formatterHelper        = $this->createMock(FormatterHelper::class);
         $this->filterOperatorProvider = $this->createMock(FilterOperatorProviderInterface::class);
         $this->customItemImportModel  = new CustomItemImportModel(
             $this->entityManager,
-            $this->security,
-            $this->dispatcher,
-            $this->router,
-            $this->translator,
-            $this->userHelper,
-            $this->logger,
-            $this->coreParametersHelper,
             $this->customItemModel,
-            $this->formatterHelper
+            $this->formatterHelper,
+            $this->createMock(CorePermissions::class),
+            $this->createMock(EventDispatcherInterface::class),
+            $this->createMock(UrlGeneratorInterface::class),
+            $this->createMock(Translator::class),
+            $this->createMock(UserHelper::class),
+            $this->createMock(LoggerInterface::class),
+            $this->createMock(CoreParametersHelper::class),
         );
 
-        $textareaType = new TextareaType($this->translator, $this->filterOperatorProvider);
-        $dateTimeType = new DateTimeType($this->translator, $this->filterOperatorProvider);
+        /** @var Translator $translator */
+        $translator = $this->createMock(Translator::class);
+
+        $textareaType = new TextareaType($translator, $this->filterOperatorProvider);
+        $dateTimeType = new DateTimeType($translator, $this->filterOperatorProvider);
         $this->descriptionField->method('getId')->willReturn(33);
         $this->descriptionField->method('getTypeObject')->willReturn($textareaType);
         $this->dateField->method('getId')->willReturn(34);
@@ -192,6 +141,11 @@ class CustomItemImportModelTest extends \PHPUnit\Framework\TestCase
 
         $this->customItemModel->expects($this->never())
             ->method('fetchEntity');
+
+        $this->formatterHelper->expects($this->once())
+            ->method('simpleCsvToArray')
+            ->with('3262739,3262738,3262737')
+            ->willReturn([3262739, 3262738, 3262737]);
 
         $this->customObject->expects($this->exactly(3))
             ->method('getCustomFields')
@@ -233,6 +187,11 @@ class CustomItemImportModelTest extends \PHPUnit\Framework\TestCase
         $this->import->expects($this->exactly(2))
             ->method('getMatchedFields')
             ->willReturn(self::MAPPED_FIELDS);
+
+        $this->formatterHelper->expects($this->once())
+            ->method('simpleCsvToArray')
+            ->with('3262739,3262738,3262737')
+            ->willReturn([3262739, 3262738, 3262737]);
 
         $this->customObject->expects($this->exactly(1))
             ->method('getCustomFields')
@@ -286,13 +245,31 @@ class CustomItemImportModelTest extends \PHPUnit\Framework\TestCase
             ->with(User::class, 222)
             ->willReturn(222);
 
-        $this->customItemModel->expects($this->exactly(3))
-            ->method('linkEntity')
-            ->withConsecutive(
-                [$customItem, 'contact', 3262739],
-                [$customItem, 'contact', 3262738],
-                [$customItem, 'contact', 3262737]
-            );
+        $this->formatterHelper->expects($this->once())
+            ->method('simpleCsvToArray')
+            ->with('3262739,3262738,3262737')
+            ->willReturn([3262739, 3262738, 3262737]);
+        $matcher = $this->exactly(3);
+
+        $this->customItemModel->expects($matcher)
+            ->method('linkEntity')->willReturnCallback(function (...$parameters) use ($matcher, $customItem) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame($customItem, $parameters[0]);
+                $this->assertSame('contact', $parameters[1]);
+                $this->assertSame(3262739, $parameters[2]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame($customItem, $parameters[0]);
+                $this->assertSame('contact', $parameters[1]);
+                $this->assertSame(3262738, $parameters[2]);
+            }
+            if ($matcher->numberOfInvocations() === 3) {
+                $this->assertSame($customItem, $parameters[0]);
+                $this->assertSame('contact', $parameters[1]);
+                $this->assertSame(3262737, $parameters[2]);
+            }
+            return $this->createMock(\MauticPlugin\CustomObjectsBundle\Entity\CustomItemXrefInterface::class);
+        });
 
         $this->customItemModel->expects($this->once())
             ->method('save')
@@ -333,13 +310,31 @@ class CustomItemImportModelTest extends \PHPUnit\Framework\TestCase
             ->with(555)
             ->will($this->throwException(new NotFoundException()));
 
-        $this->customItemModel->expects($this->exactly(3))
-            ->method('linkEntity')
-            ->withConsecutive(
-                [$customItem, 'contact', 3262739],
-                [$customItem, 'contact', 3262738],
-                [$customItem, 'contact', 3262737]
-            );
+        $this->formatterHelper->expects($this->once())
+            ->method('simpleCsvToArray')
+            ->with('3262739,3262738,3262737')
+            ->willReturn([3262739, 3262738, 3262737]);
+        $matcher = $this->exactly(3);
+
+        $this->customItemModel->expects($matcher)
+            ->method('linkEntity')->willReturnCallback(function (...$parameters) use ($matcher, $customItem) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame($customItem, $parameters[0]);
+                $this->assertSame('contact', $parameters[1]);
+                $this->assertSame(3262739, $parameters[2]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame($customItem, $parameters[0]);
+                $this->assertSame('contact', $parameters[1]);
+                $this->assertSame(3262738, $parameters[2]);
+            }
+            if ($matcher->numberOfInvocations() === 3) {
+                $this->assertSame($customItem, $parameters[0]);
+                $this->assertSame('contact', $parameters[1]);
+                $this->assertSame(3262737, $parameters[2]);
+            }
+            return $this->createMock(\MauticPlugin\CustomObjectsBundle\Entity\CustomItemXrefInterface::class);
+        });
 
         $this->customItemModel->expects($this->once())
             ->method('save')
@@ -384,14 +379,27 @@ class CustomItemImportModelTest extends \PHPUnit\Framework\TestCase
             ->method('simpleCsvToArray')
             ->with('3262739,3262738,3262737')
             ->willReturn([3262739, 3262738, 3262737]);
+        $matcher = $this->exactly(1);
 
-        $this->customItemModel->expects($this->exactly(1))
-            ->method('linkEntity')
-            ->withConsecutive(
-                [$customItem, 'contact', 3262739],
-                [$customItem, 'contact', 3262738],
-                [$customItem, 'contact', 3262737]
-            );
+        $this->customItemModel->expects($matcher)
+            ->method('linkEntity')->willReturnCallback(function (...$parameters) use ($matcher, $customItem) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame($customItem, $parameters[0]);
+                $this->assertSame('contact', $parameters[1]);
+                $this->assertSame(3262739, $parameters[2]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame($customItem, $parameters[0]);
+                $this->assertSame('contact', $parameters[1]);
+                $this->assertSame(3262738, $parameters[2]);
+            }
+            if ($matcher->numberOfInvocations() === 3) {
+                $this->assertSame($customItem, $parameters[0]);
+                $this->assertSame('contact', $parameters[1]);
+                $this->assertSame(3262737, $parameters[2]);
+            }
+            return $this->createMock(\MauticPlugin\CustomObjectsBundle\Entity\CustomItemXrefInterface::class);
+        });
 
         $this->customItemModel->expects($this->once())
             ->method('save')
@@ -408,12 +416,10 @@ class CustomItemImportModelTest extends \PHPUnit\Framework\TestCase
             ->with(Lead::class)
             ->willReturn($leadRepository);
 
-        $translator = $this->createMock(TranslatorInterface::class);
+        $translator = $this->createMock(Translator::class);
         $translator->expects($this->any())
             ->method('trans')
             ->willReturn('test warning');
-
-        $this->customItemImportModel->setTranslator($translator);
 
         $importLogDto = new ImportLogDTO();
         $this->customItemImportModel->import($this->import, $rowData, $this->customObject, $importLogDto);

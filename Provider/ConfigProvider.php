@@ -16,8 +16,14 @@ class ConfigProvider
 
     public const CONFIG_PARAM_ITEM_VALUE_TO_CONTACT_RELATION_DEFAULT_LIMIT = 3;
 
-    public function __construct(private CoreParametersHelper $coreParametersHelper)
+    /**
+     * @var CoreParametersHelper
+     */
+    private $coreParametersHelper;
+
+    public function __construct(CoreParametersHelper $coreParametersHelper)
     {
+        $this->coreParametersHelper = $coreParametersHelper;
     }
 
     /**
@@ -32,9 +38,9 @@ class ConfigProvider
     {
         return $this->coreParametersHelper->get('custom_object_merge_filter', false)
             && (0 === (int) $this->coreParametersHelper->get(
-                self::CONFIG_PARAM_ITEM_VALUE_TO_CONTACT_RELATION_LIMIT,
-                self::CONFIG_PARAM_ITEM_VALUE_TO_CONTACT_RELATION_DEFAULT_LIMIT
-            )
+                    self::CONFIG_PARAM_ITEM_VALUE_TO_CONTACT_RELATION_LIMIT,
+                    self::CONFIG_PARAM_ITEM_VALUE_TO_CONTACT_RELATION_DEFAULT_LIMIT
+                )
             );
     }
 }

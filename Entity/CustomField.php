@@ -8,10 +8,8 @@ use ApiPlatform\Core\Annotation\ApiFilter;
 use ApiPlatform\Core\Annotation\ApiProperty;
 use ApiPlatform\Core\Annotation\ApiResource;
 use ApiPlatform\Core\Annotation\ApiSubresource;
-use ApiPlatform\Core\Bridge\Doctrine\Orm\Filter\SearchFilter;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
-use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Doctrine\ORM\Mapping\JoinColumn;
 use Doctrine\ORM\Mapping\ManyToOne;
@@ -27,12 +25,12 @@ use MauticPlugin\CustomObjectsBundle\Entity\CustomField\Params;
 use MauticPlugin\CustomObjectsBundle\Exception\NotFoundException;
 use MauticPlugin\CustomObjectsBundle\Exception\UndefinedTransformerException;
 use MauticPlugin\CustomObjectsBundle\Form\Validator\Constraints\AllowUniqueIdentifier;
-use MauticPlugin\CustomObjectsBundle\Repository\CustomFieldRepository;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Serializer\Annotation\Groups;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 use Symfony\Component\Validator\Mapping\ClassMetadata;
+use MauticPlugin\CustomObjectsBundle\Repository\CustomFieldRepository;
 
 /**
  * @ApiResource(
@@ -50,7 +48,6 @@ use Symfony\Component\Validator\Mapping\ClassMetadata;
  *     normalizationContext={"groups"={"custom_field:read"}, "swagger_definition_name"="Read"},
  *     denormalizationContext={"groups"={"custom_field:write"}, "swagger_definition_name"="Write"}
  * )
- *
  * @ApiFilter(SearchFilter::class, properties={"alias": "partial"})
  */
 class CustomField extends FormEntity implements UniqueEntityInterface, UuidInterface
@@ -62,9 +59,7 @@ class CustomField extends FormEntity implements UniqueEntityInterface, UuidInter
 
     /**
      * @var int|null
-     *
      * @Groups({"custom_field:read", "custom_object:read"})
-     *
      * @ApiProperty(
      *     attributes={
      *         "openapi_context"={
@@ -79,9 +74,7 @@ class CustomField extends FormEntity implements UniqueEntityInterface, UuidInter
 
     /**
      * @var string|null
-     *
      * @Groups({"custom_field:read", "custom_field:write", "custom_object:read", "custom_object:write"})
-     *
      * @ApiProperty(
      *     attributes={
      *         "openapi_context"={
@@ -97,9 +90,7 @@ class CustomField extends FormEntity implements UniqueEntityInterface, UuidInter
 
     /**
      * @var string|null
-     *
      * @Groups({"custom_field:read", "custom_field:write", "custom_object:read", "custom_object:write"})
-     *
      * @ApiProperty(
      *     attributes={
      *         "openapi_context"={
@@ -115,9 +106,7 @@ class CustomField extends FormEntity implements UniqueEntityInterface, UuidInter
 
     /**
      * @var string|null
-     *
      * @Groups({"custom_field:read", "custom_field:write", "custom_object:read", "custom_object:write"})
-     *
      * @ApiProperty(
      *     attributes={
      *         "openapi_context"={
@@ -151,9 +140,7 @@ class CustomField extends FormEntity implements UniqueEntityInterface, UuidInter
 
     /**
      * @ManyToOne(targetEntity="CustomObject", inversedBy="customFields")
-     *
      * @JoinColumn(name="custom_object_id", referencedColumnName="id")
-     *
      * @Groups({"custom_field:read", "custom_field:write", "custom_object:read", "custom_object:write"})
      *
      * @var CustomObject|null
@@ -162,7 +149,6 @@ class CustomField extends FormEntity implements UniqueEntityInterface, UuidInter
 
     /**
      * @Groups({"custom_field:read", "custom_field:write", "custom_object:read", "custom_object:write"})
-     *
      * @ApiProperty(
      *     attributes={
      *         "openapi_context"={
@@ -179,32 +165,26 @@ class CustomField extends FormEntity implements UniqueEntityInterface, UuidInter
 
     /**
      * @var bool
-     *
      * @Groups({"custom_field:read", "custom_field:write", "custom_object:read", "custom_object:write"})
      */
     private $required = false;
 
     /**
      * @var mixed
-     *
      * @Groups({"custom_field:read", "custom_field:write", "custom_object:read", "custom_object:write"})
      */
     private $defaultValue;
 
     /**
      * @var Collection|CustomFieldOption[]
-     *
      * @OneToMany(targetEntity="CustomFieldOption", mappedBy="customField")
-     *
      * @Groups({"custom_field:read", "custom_field:write", "custom_object:read", "custom_object:write"})
-     *
      * @ApiSubresource()
      */
     private $options;
 
     /**
      * @var Params|string[]
-     *
      * @Groups({"custom_field:read", "custom_field:write", "custom_object:read", "custom_object:write"})
      */
     private $params;
@@ -239,7 +219,7 @@ class CustomField extends FormEntity implements UniqueEntityInterface, UuidInter
 
     public function __toString(): string
     {
-        return (string) $this->getLabel();
+        return $this->getLabel();
     }
 
     /**
@@ -272,20 +252,20 @@ class CustomField extends FormEntity implements UniqueEntityInterface, UuidInter
             ->build();
 
         $builder->addId();
-        $builder->addField('label', Types::STRING);
-        $builder->addField('alias', Types::STRING);
-        $builder->addField('type', Types::STRING);
+        $builder->addField('label', 'string');
+        $builder->addField('alias', 'string');
+        $builder->addField('type', 'string');
         $builder->createField('order', 'integer')
             ->columnName('field_order')
             ->nullable()
             ->build();
 
-        $builder->createField('required', Types::BOOLEAN)
+        $builder->createField('required', 'boolean')
             ->columnName('required')
             ->option('default', false)
             ->build();
 
-        $builder->createField('defaultValue', Types::STRING)
+        $builder->createField('defaultValue', 'string')
             ->columnName('default_value')
             ->nullable()
             ->build();
@@ -297,22 +277,22 @@ class CustomField extends FormEntity implements UniqueEntityInterface, UuidInter
             ->fetchExtraLazy()
             ->build();
 
-        $builder->createField('params', Types::JSON)
+        $builder->createField('params', 'array')
             ->columnName('params')
             ->nullable()
             ->build();
 
-        $builder->createField('showInCustomObjectDetailList', Types::BOOLEAN)
+        $builder->createField('showInCustomObjectDetailList', 'boolean')
             ->columnName('show_in_custom_object_detail_list')
             ->option('default', true)
             ->build();
 
-        $builder->createField('showInContactDetailList', Types::BOOLEAN)
+        $builder->createField('showInContactDetailList', 'boolean')
             ->columnName('show_in_contact_detail_list')
             ->option('default', true)
             ->build();
 
-        $builder->createField('isUniqueIdentifier', Types::BOOLEAN)
+        $builder->createField('isUniqueIdentifier', 'boolean')
             ->columnName('is_unique_identifier')
             ->option('default', false)
             ->build();
@@ -323,12 +303,12 @@ class CustomField extends FormEntity implements UniqueEntityInterface, UuidInter
     public static function loadValidatorMetadata(ClassMetadata $metadata): void
     {
         $metadata->addPropertyConstraint('label', new Assert\NotBlank());
-        $metadata->addPropertyConstraint('label', new Assert\Length(['max' => 255]));
-        $metadata->addPropertyConstraint('alias', new Assert\Length(['max' => 255]));
+        $metadata->addPropertyConstraint('label', new Assert\Length(null, null, 255));
+        $metadata->addPropertyConstraint('alias', new Assert\Length(null, null, 255));
         $metadata->addPropertyConstraint('type', new Assert\NotBlank());
-        $metadata->addPropertyConstraint('type', new Assert\Length(['max' => 255]));
+        $metadata->addPropertyConstraint('type', new Assert\Length(null, null, 255));
         $metadata->addPropertyConstraint('customObject', new Assert\NotBlank());
-        $metadata->addPropertyConstraint('defaultValue', new Assert\Length(['max' => 255]));
+        $metadata->addPropertyConstraint('defaultValue', new Assert\Length(null, null, 255));
         $metadata->addConstraint(new Assert\Callback('validateDefaultValue'));
         $metadata->addConstraint(new AllowUniqueIdentifier());
     }
@@ -382,7 +362,7 @@ class CustomField extends FormEntity implements UniqueEntityInterface, UuidInter
     /**
      * @param string|null $alias
      */
-    public function setAlias($alias): void
+    public function setAlias($alias)
     {
         $this->isChanged('alias', $alias);
         $this->alias = $alias;
@@ -434,15 +414,6 @@ class CustomField extends FormEntity implements UniqueEntityInterface, UuidInter
             'attr'       => ['class' => 'form-control'],
         ];
 
-        if ('datetime' === $this->getType()) {
-            $fieldOptions = array_merge(
-                $fieldOptions,
-                [
-                    'html5'  => false,
-                ]
-            );
-        }
-
         if ($placeholder) {
             $fieldOptions['attr']['data-placeholder'] = $placeholder;
         }
@@ -459,6 +430,9 @@ class CustomField extends FormEntity implements UniqueEntityInterface, UuidInter
         return $this->customObject;
     }
 
+    /**
+     * @param CustomObject $customObject
+     */
     public function setCustomObject(?CustomObject $customObject = null): void
     {
         $this->customObject = $customObject;
@@ -482,6 +456,9 @@ class CustomField extends FormEntity implements UniqueEntityInterface, UuidInter
         return $this->required;
     }
 
+    /**
+     * @param bool $required
+     */
     public function setRequired(?bool $required): void
     {
         $this->required = $this->isUniqueIdentifier ?: (bool) $required;
@@ -494,7 +471,7 @@ class CustomField extends FormEntity implements UniqueEntityInterface, UuidInter
     {
         try {
             return $this->getTypeObject()->createDefaultValueTransformer()->transform($this->defaultValue);
-        } catch (UndefinedTransformerException) {
+        } catch (UndefinedTransformerException $e) {
             // Nothing to transform, return string below
         }
 
@@ -510,7 +487,7 @@ class CustomField extends FormEntity implements UniqueEntityInterface, UuidInter
             $this->defaultValue = $this->getTypeObject()->createDefaultValueTransformer()->reverseTransform($defaultValue);
 
             return;
-        } catch (UndefinedTransformerException) {
+        } catch (UndefinedTransformerException $e) {
             // Nothing to transform, use string below
         }
 
@@ -648,8 +625,8 @@ class CustomField extends FormEntity implements UniqueEntityInterface, UuidInter
 
     public function isChoiceType(): bool
     {
-        return ChoiceType::class === $this->getTypeObject()->getSymfonyFormFieldType()
-            || is_subclass_of($this->getTypeObject()->getSymfonyFormFieldType(), ChoiceType::class);
+        return ChoiceType::class === $this->getTypeObject()->getSymfonyFormFieldType() ||
+            is_subclass_of($this->getTypeObject()->getSymfonyFormFieldType(), ChoiceType::class);
     }
 
     public function canHaveMultipleValues(): bool
@@ -687,7 +664,7 @@ class CustomField extends FormEntity implements UniqueEntityInterface, UuidInter
     /**
      * @Groups({"custom_field:read", "custom_object:read"})
      *
-     * @return \DateTimeInterface|null
+     * @return \DateTime
      */
     public function getDateAdded()
     {
@@ -697,7 +674,7 @@ class CustomField extends FormEntity implements UniqueEntityInterface, UuidInter
     /**
      * @Groups({"custom_field:read", "custom_object:read"})
      *
-     * @return \DateTimeInterface|null
+     * @return \DateTime
      */
     public function getDateModified()
     {
@@ -711,7 +688,7 @@ class CustomField extends FormEntity implements UniqueEntityInterface, UuidInter
      *
      * @return $this
      */
-    public function setIsPublished($isPublished)
+    public function setIsPublished($isPublished): static
     {
         parent::setIsPublished($isPublished);
 

@@ -34,7 +34,7 @@ class CustomFieldValueType extends AbstractType
         try {
             $viewTransformer = $customField->getTypeObject()->createViewTransformer();
             $formField->addViewTransformer($viewTransformer);
-        } catch (UndefinedTransformerException) {
+        } catch (UndefinedTransformerException $e) {
         }
 
         $builder->add($formField);

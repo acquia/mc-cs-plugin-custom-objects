@@ -18,7 +18,7 @@ use MauticPlugin\CustomObjectsBundle\Provider\ConfigProvider;
 use MauticPlugin\CustomObjectsBundle\Provider\CustomItemRouteProvider;
 use MauticPlugin\CustomObjectsBundle\Repository\CustomItemXrefContactRepository;
 use PHPUnit\Framework\MockObject\MockObject;
-use Symfony\Contracts\Translation\TranslatorInterface;
+use Mautic\CoreBundle\Translation\Translator;
 
 class ContactSubscriberTest extends \PHPUnit\Framework\TestCase
 {
@@ -44,7 +44,7 @@ class ContactSubscriberTest extends \PHPUnit\Framework\TestCase
     {
         parent::setUp();
 
-        $this->translator        = $this->createMock(TranslatorInterface::class);
+        $this->translator        = $this->createMock(Translator::class);
         $this->entityManager     = $this->createMock(EntityManager::class);
         $this->routeProvider     = $this->createMock(CustomItemRouteProvider::class);
         $this->customItemModel   = $this->createMock(CustomItemModel::class);
@@ -83,32 +83,54 @@ class ContactSubscriberTest extends \PHPUnit\Framework\TestCase
         $this->leadTimelineEvent->expects($this->once())
             ->method('getEventFilters');
 
-        $this->translator->expects($this->exactly(3))
+        $transMatcher = $this->exactly(3);
+        $this->translator->expects($transMatcher)
             ->method('trans')
-            ->withConsecutive(
-                ['custom.item.event.linked'],
-                ['custom.item.event.unlinked'],
-                ['custom.item.unlink.event']
-            )
-            ->will($this->onConsecutiveCalls(
-                'CI Linked',
-                'CI Unlinked',
-                'CI Unlinked'
-            ));
+            ->willReturnCallback(function (string $key) use ($transMatcher) {
+                if (1 === $transMatcher->numberOfInvocations()) {
+                    $this->assertSame('custom.item.event.linked', $key);
 
-        $this->leadTimelineEvent->expects($this->exactly(2))
-            ->method('addEventType')
-            ->withConsecutive(
-                ['customitem.linked', 'CI Linked'],
-                ['customitem.unlinked', 'CI Unlinked']
-            );
+                    return 'CI Linked';
+                }
 
-        $this->leadTimelineEvent->expects($this->exactly(2))
+                if (2 === $transMatcher->numberOfInvocations()) {
+                    $this->assertSame('custom.item.event.unlinked', $key);
+
+                    return 'CI Unlinked';
+                }
+
+                $this->assertSame('custom.item.unlink.event', $key);
+
+                return 'CI Unlinked';
+            });
+        $matcher = $this->exactly(2);
+
+        $this->leadTimelineEvent->expects($matcher)
+            ->method('addEventType')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame('customitem.linked', $parameters[0]);
+                $this->assertSame('CI Linked', $parameters[1]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame('customitem.unlinked', $parameters[0]);
+                $this->assertSame('CI Unlinked', $parameters[1]);
+            }
+        });
+
+        $isApplicableMatcher = $this->exactly(2);
+        $this->leadTimelineEvent->expects($isApplicableMatcher)
             ->method('isApplicable')
-            ->withConsecutive(
-                ['customitem.linked'],
-                ['customitem.unlinked']
-            )->will($this->onConsecutiveCalls(false, true));
+            ->willReturnCallback(function (string $eventType) use ($isApplicableMatcher) {
+                if (1 === $isApplicableMatcher->numberOfInvocations()) {
+                    $this->assertSame('customitem.linked', $eventType);
+
+                    return false;
+                }
+
+                $this->assertSame('customitem.unlinked', $eventType);
+
+                return true;
+            });
 
         $this->leadTimelineEvent->expects($this->once())
             ->method('getLead')
@@ -177,7 +199,7 @@ class ContactSubscriberTest extends \PHPUnit\Framework\TestCase
                 'eventType'       => 'CI Unlinked',
                 'eventLabel'      => ['label' => 'CI Unlinked', 'href' => 'view/route'],
                 'timestamp'       => '2019-04-04 12:13:14',
-                'icon'            => 'fa-unlink',
+                'icon'            => 'ri-link-unlink',
                 'extra'           => [
                     'date_added' => '2019-04-04 12:13:14',
                     'object_id'  => 222,
@@ -185,7 +207,7 @@ class ContactSubscriberTest extends \PHPUnit\Framework\TestCase
                     'id'         => 444,
                 ],
                 'contactId'       => 333,
-                'contentTemplate' => '@CustomObjects/SubscribedEvents/Timeline/link.html.twig',
+                'contentTemplate' => 'CustomObjectsBundle:SubscribedEvents\Timeline:link.html.php',
             ]);
 
         $this->subscriber->onTimelineGenerate($this->leadTimelineEvent);
@@ -200,32 +222,54 @@ class ContactSubscriberTest extends \PHPUnit\Framework\TestCase
         $this->leadTimelineEvent->expects($this->once())
             ->method('getEventFilters');
 
-        $this->translator->expects($this->exactly(3))
+        $transMatcher = $this->exactly(3);
+        $this->translator->expects($transMatcher)
             ->method('trans')
-            ->withConsecutive(
-                ['custom.item.event.linked'],
-                ['custom.item.link.event.not.found'],
-                ['custom.item.event.unlinked']
-            )
-            ->will($this->onConsecutiveCalls(
-                'CI Linked',
-                'CI Linked not found',
-                'CI Unlinked'
-            ));
+            ->willReturnCallback(function (string $key) use ($transMatcher) {
+                if (1 === $transMatcher->numberOfInvocations()) {
+                    $this->assertSame('custom.item.event.linked', $key);
 
-        $this->leadTimelineEvent->expects($this->exactly(2))
-            ->method('addEventType')
-            ->withConsecutive(
-                ['customitem.linked', 'CI Linked'],
-                ['customitem.unlinked', 'CI Unlinked']
-            );
+                    return 'CI Linked';
+                }
 
-        $this->leadTimelineEvent->expects($this->exactly(2))
+                if (2 === $transMatcher->numberOfInvocations()) {
+                    $this->assertSame('custom.item.link.event.not.found', $key);
+
+                    return 'CI Linked not found';
+                }
+
+                $this->assertSame('custom.item.event.unlinked', $key);
+
+                return 'CI Unlinked';
+            });
+        $matcher = $this->exactly(2);
+
+        $this->leadTimelineEvent->expects($matcher)
+            ->method('addEventType')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame('customitem.linked', $parameters[0]);
+                $this->assertSame('CI Linked', $parameters[1]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame('customitem.unlinked', $parameters[0]);
+                $this->assertSame('CI Unlinked', $parameters[1]);
+            }
+        });
+
+        $isApplicableMatcher = $this->exactly(2);
+        $this->leadTimelineEvent->expects($isApplicableMatcher)
             ->method('isApplicable')
-            ->withConsecutive(
-                ['customitem.linked'],
-                ['customitem.unlinked']
-            )->will($this->onConsecutiveCalls(true, false));
+            ->willReturnCallback(function (string $eventType) use ($isApplicableMatcher) {
+                if (1 === $isApplicableMatcher->numberOfInvocations()) {
+                    $this->assertSame('customitem.linked', $eventType);
+
+                    return true;
+                }
+
+                $this->assertSame('customitem.unlinked', $eventType);
+
+                return false;
+            });
 
         $this->leadTimelineEvent->expects($this->once())
             ->method('getLead')
@@ -274,7 +318,7 @@ class ContactSubscriberTest extends \PHPUnit\Framework\TestCase
                 'eventType'       => 'CI Linked',
                 'eventLabel'      => 'CI Linked not found',
                 'timestamp'       => '2019-04-04 12:13:14',
-                'icon'            => 'fa-link',
+                'icon'            => 'ri-link',
                 'extra'           => [
                     'date_added' => '2019-04-04 12:13:14',
                     'object_id'  => 222,
@@ -282,7 +326,7 @@ class ContactSubscriberTest extends \PHPUnit\Framework\TestCase
                     'id'         => 444,
                 ],
                 'contactId'       => 333,
-                'contentTemplate' => '@CustomObjects/SubscribedEvents/Timeline/link.html.twig',
+                'contentTemplate' => 'CustomObjectsBundle:SubscribedEvents\Timeline:link.html.php',
             ]);
 
         $this->subscriber->onTimelineGenerate($this->leadTimelineEvent);

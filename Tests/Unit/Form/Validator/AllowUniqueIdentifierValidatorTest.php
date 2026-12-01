@@ -4,6 +4,7 @@ namespace MauticPlugin\CustomObjectsBundle\Tests\Unit\Form\Validator;
 
 use MauticPlugin\CustomObjectsBundle\Entity\CustomField;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomObject;
+use MauticPlugin\CustomObjectsBundle\Form\Validator\Constraints\AllowUniqueIdentifier;
 use MauticPlugin\CustomObjectsBundle\Form\Validator\Constraints\AllowUniqueIdentifierValidator;
 use MauticPlugin\CustomObjectsBundle\Model\CustomItemModel;
 use MauticPlugin\CustomObjectsBundle\Repository\CustomItemRepository;
@@ -41,7 +42,7 @@ class AllowUniqueIdentifierValidatorTest extends TestCase
     protected function setUp(): void
     {
         $this->customField = $this->createMock(CustomField::class);
-        $this->constraint  = $this->createMock(Constraint::class);
+        $this->constraint  = new AllowUniqueIdentifier();
         $this->context     = $this->createMock(ExecutionContextInterface::class);
 
         $this->customItemModel  = $this->createMock(CustomItemModel::class);
@@ -58,7 +59,7 @@ class AllowUniqueIdentifierValidatorTest extends TestCase
     public function testInValidCustomFieldObject(): void
     {
         $this->expectException(UnexpectedTypeException::class);
-        $this->validator->validate(null, $this->constraint);
+        $this->validator->validate(null, $this->createMock(Constraint::class));
     }
 
     /**
@@ -103,10 +104,6 @@ class AllowUniqueIdentifierValidatorTest extends TestCase
             ->method('addViolation');
 
         /** @phpstan-ignore-next-line */
-        $this->constraint->method('__get')
-            ->with('message')
-            ->willReturn('custom.field.allow.unique_identifier.invalid');
-
         $message = $this->constraint->message;
         $this->context->expects($this->once())
             ->method('buildViolation')

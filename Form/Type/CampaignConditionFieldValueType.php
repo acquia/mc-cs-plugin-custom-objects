@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace MauticPlugin\CustomObjectsBundle\Form\Type;
 
 use MauticPlugin\CustomObjectsBundle\Model\CustomFieldModel;
-use MauticPlugin\CustomObjectsBundle\Model\CustomObjectModel;
 use MauticPlugin\CustomObjectsBundle\Provider\CustomItemRouteProvider;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
@@ -13,16 +12,33 @@ use Symfony\Component\Form\Extension\Core\Type\HiddenType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
-use Symfony\Contracts\Translation\TranslatorInterface;
+use Mautic\CoreBundle\Translation\Translator;
 
 class CampaignConditionFieldValueType extends AbstractType
 {
+    /**
+     * @var CustomFieldModel
+     */
+    protected $customFieldModel;
+
+    /**
+     * @var CustomItemRouteProvider
+     */
+    protected $routeProvider;
+
+    /**
+     * @var Translator
+     */
+    protected $translator;
+
     public function __construct(
-        protected CustomFieldModel $customFieldModel,
-        private CustomObjectModel $customObjectModel,
-        protected CustomItemRouteProvider $routeProvider,
-        protected TranslatorInterface $translator
+        CustomFieldModel $customFieldModel,
+        CustomItemRouteProvider $routeProvider,
+        Translator $translator
     ) {
+        $this->customFieldModel = $customFieldModel;
+        $this->routeProvider    = $routeProvider;
+        $this->translator       = $translator;
     }
 
     /**
@@ -30,9 +46,9 @@ class CampaignConditionFieldValueType extends AbstractType
      */
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
-        $customObject = $this->customObjectModel->fetchEntity($options['customObjectId']);
-        $fields       = $this->customFieldModel->fetchCustomFieldsForObject($customObject);
-        $choices      = [];
+        $fields     = $this->customFieldModel->fetchCustomFieldsForObject($options['customObject']);
+        $choices    = [];
+        $optionAttr = [];
 
         foreach ($fields as $field) {
             $choices[$field->getLabel()]    = $field->getId();
@@ -53,7 +69,7 @@ class CampaignConditionFieldValueType extends AbstractType
                 'attr'     => [
                     'class' => 'form-control',
                 ],
-                'choice_attr' => $optionAttr ?? [],
+                'choice_attr' => $optionAttr,
             ]
         );
 
@@ -92,7 +108,7 @@ class CampaignConditionFieldValueType extends AbstractType
         $builder->add(
             'customObjectId',
             HiddenType::class,
-            ['data' => $options['customObjectId']]
+            ['data' => $options['customObject']->getId()]
         );
     }
 
@@ -101,6 +117,6 @@ class CampaignConditionFieldValueType extends AbstractType
      */
     public function configureOptions(OptionsResolver $resolver): void
     {
-        $resolver->setRequired(['customObjectId']);
+        $resolver->setRequired(['customObject']);
     }
 }

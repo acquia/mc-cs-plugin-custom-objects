@@ -8,14 +8,24 @@ use MauticPlugin\CustomObjectsBundle\CustomObjectEvents;
 use MauticPlugin\CustomObjectsBundle\Event\CustomObjectEvent;
 use MauticPlugin\CustomObjectsBundle\Model\CustomObjectModel;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
-use Symfony\Contracts\Translation\TranslatorInterface;
+use Mautic\CoreBundle\Translation\Translator;
 
 class CustomObjectPreDeleteSubscriber implements EventSubscriberInterface
 {
-    public function __construct(
-        private CustomObjectModel $customObjectModel,
-        private TranslatorInterface $translator
-    ) {
+    /**
+     * @var CustomObjectModel
+     */
+    private $customObjectModel;
+
+    /**
+     * @var Translator
+     */
+    private $translator;
+
+    public function __construct(CustomObjectModel $customObjectModel, Translator $translator)
+    {
+        $this->customObjectModel = $customObjectModel;
+        $this->translator        = $translator;
     }
 
     public static function getSubscribedEvents()

@@ -117,15 +117,16 @@ class TokenFormatter
         foreach ($values as $item) {
             $list .= '<li>'.$item.'</li>';
         }
+        $list .= "</$tag>";
 
-        return $list."</$tag>";
+        return $list;
     }
 
     private function removeEmptyValues(array $values): array
     {
         return array_filter(
             $values,
-            function ($value): bool {
+            function ($value) {
                 return '' !== trim($value);
             }
         );

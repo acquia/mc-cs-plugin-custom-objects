@@ -8,7 +8,6 @@ use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Query\QueryBuilder;
 use Doctrine\DBAL\Result;
-use Doctrine\DBAL\Statement;
 use Mautic\CampaignBundle\Event\CampaignBuilderEvent;
 use Mautic\CampaignBundle\Event\CampaignExecutionEvent;
 use Mautic\LeadBundle\Entity\Lead;
@@ -27,7 +26,7 @@ use MauticPlugin\CustomObjectsBundle\Model\CustomObjectModel;
 use MauticPlugin\CustomObjectsBundle\Provider\ConfigProvider;
 use MauticPlugin\CustomObjectsBundle\Segment\Query\Filter\QueryFilterFactory;
 use PHPUnit\Framework\TestCase;
-use Symfony\Contracts\Translation\TranslatorInterface;
+use Mautic\CoreBundle\Translation\Translator;
 
 class CampaignSubscriberTest extends TestCase
 {
@@ -53,7 +52,6 @@ class CampaignSubscriberTest extends TestCase
     private $queryBuilder;
     private $segmentQueryBuilder;
     private $statement;
-    private $result;
 
     /**
      * @var CampaignSubscriber
@@ -63,24 +61,26 @@ class CampaignSubscriberTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        defined('MAUTIC_TABLE_PREFIX') || define('MAUTIC_TABLE_PREFIX', '');
+
+        defined('MAUTIC_TABLE_PREFIX') || define('MAUTIC_TABLE_PREFIX', '');
 
         $this->customFieldModel       = $this->createMock(CustomFieldModel::class);
         $this->customObjectModel      = $this->createMock(CustomObjectModel::class);
         $this->customItemModel        = $this->createMock(CustomItemModel::class);
-        $this->translator             = $this->createMock(TranslatorInterface::class);
+        $this->translator             = $this->createMock(Translator::class);
         $this->configProvider         = $this->createMock(ConfigProvider::class);
         $this->queryFilterHelper      = $this->createMock(QueryFilterHelper::class);
         $this->queryFilterFactory     = $this->createMock(QueryFilterFactory::class);
         $this->connection             = $this->createMock(Connection::class);
-        $this->campaignBuilderEvent   = $this->createMock(CampaignBuilderEvent::class);
+        $this->campaignBuilderEvent   = new CampaignBuilderEvent($this->translator);
         $this->campaignExecutionEvent = $this->createMock(CampaignExecutionEvent::class);
         $this->customObject           = $this->createMock(CustomObject::class);
         $this->customField            = $this->createMock(CustomField::class);
         $this->contact                = $this->createMock(Lead::class);
         $this->queryBuilder           = $this->createMock(QueryBuilder::class);
         $this->segmentQueryBuilder    = $this->createMock(SegmentQueryBuilder::class);
-        $this->statement              = $this->createMock(Statement::class);
-        $this->result                 = $this->createMock(Result::class);
+        $this->statement              = $this->createMock(Result::class);
         $this->campaignSubscriber     = new CampaignSubscriber(
             $this->customFieldModel,
             $this->customObjectModel,
@@ -132,11 +132,10 @@ class CampaignSubscriberTest extends TestCase
             ->method('fetchAllPublishedEntities')
             ->willReturn([$this->customObject]);
 
-        $this->campaignBuilderEvent
-            ->method('addAction')
-            ->withConsecutive(['custom_item.63.linkcontact'], ['custom_item.63.fieldvalue']);
-
         $this->campaignSubscriber->onCampaignBuild($this->campaignBuilderEvent);
+
+        $this->assertArrayHasKey('custom_item.63.linkcontact', $this->campaignBuilderEvent->getActions());
+        $this->assertArrayHasKey('custom_item.63.fieldvalue', $this->campaignBuilderEvent->getConditions());
     }
 
     public function testOnCampaignBuildNoCustomFieldsDefined(): void
@@ -154,11 +153,10 @@ class CampaignSubscriberTest extends TestCase
             ->method('fetchAllPublishedEntities')
             ->willReturn([$this->customObject]);
 
-        $this->campaignBuilderEvent->expects(self::never())
-            ->method('addAction')
-            ->with('custom_item.63.linkcontact');
-
         $this->campaignSubscriber->onCampaignBuild($this->campaignBuilderEvent);
+
+        $this->assertSame([], $this->campaignBuilderEvent->getActions());
+        $this->assertSame([], $this->campaignBuilderEvent->getConditions());
     }
 
     public function testOnCampaignTriggerActionWhenPluginDisabled(): void
@@ -227,21 +225,26 @@ class CampaignSubscriberTest extends TestCase
 
         $this->campaignExecutionEvent->method('getConfig')
             ->willReturn([
-                'linkCustomItemId'   => '564',
-                'unlinkCustomItemId' => '333',
+                'linkCustomItemName'   => '564',
+                'unlinkCustomItemName' => '333',
             ]);
 
         $this->campaignExecutionEvent->expects($this->once())
             ->method('getLead')
             ->willReturn($this->contact);
 
-        $this->customItemModel->expects($this->exactly(2))
+        $matcher = $this->exactly(2);
+        $this->customItemModel->expects($matcher)
             ->method('fetchEntity')
-            ->withConsecutive([564], [333])
-            ->will($this->onConsecutiveCalls(
-                $this->throwException(new NotFoundException()),
-                $this->throwException(new NotFoundException())
-            ));
+            ->willReturnCallback(function (int $id) use ($matcher) {
+                if (1 === $matcher->numberOfInvocations()) {
+                    $this->assertSame(564, $id);
+                } else {
+                    $this->assertSame(333, $id);
+                }
+
+                throw new NotFoundException();
+            });
 
         $this->customItemModel->expects($this->never())
             ->method('linkEntity');
@@ -267,22 +270,33 @@ class CampaignSubscriberTest extends TestCase
 
         $this->campaignExecutionEvent->method('getConfig')
             ->willReturn([
-                'linkCustomItemId'   => '564',
-                'unlinkCustomItemId' => '333',
+                'linkCustomItemName'   => '564',
+                'unlinkCustomItemName' => '333',
             ]);
 
         $this->campaignExecutionEvent->expects($this->once())
             ->method('getLead')
             ->willReturn($this->contact);
 
-        $this->customItemModel->expects($this->exactly(2))
+        $matcher = $this->exactly(2);
+        $this->customItemModel->expects($matcher)
             ->method('fetchEntity')
-            ->withConsecutive([564], [333])
-            ->will($this->onConsecutiveCalls($customItem564, $customItem333));
+            ->willReturnCallback(function (int $id) use ($matcher, $customItem564, $customItem333) {
+                if (1 === $matcher->numberOfInvocations()) {
+                    $this->assertSame(564, $id);
+
+                    return $customItem564;
+                }
+
+                $this->assertSame(333, $id);
+
+                return $customItem333;
+            });
 
         $this->customItemModel->expects($this->once())
             ->method('linkEntity')
-            ->with($customItem564, 'contact', self::CONTACT_ID);
+            ->with($customItem564, 'contact', self::CONTACT_ID)
+            ->willReturn($this->createMock(\MauticPlugin\CustomObjectsBundle\Entity\CustomItemXrefInterface::class));
 
         $this->customItemModel->expects($this->once())
             ->method('unlinkEntity')
@@ -379,8 +393,8 @@ class CampaignSubscriberTest extends TestCase
             ->willReturn($this->queryBuilder);
 
         $this->queryBuilder->expects($this->once())
-            ->method('execute')
-            ->willReturn($this->result);
+            ->method('executeQuery')
+            ->willReturn($this->statement);
 
         $this->queryFilterFactory->expects($this->once())
             ->method('configureQueryBuilderFromSegmentFilter')
@@ -413,7 +427,7 @@ class CampaignSubscriberTest extends TestCase
             ->method('fetchEntity')
             ->willReturn($this->customField);
 
-        $this->result->expects($this->once())
+        $this->statement->expects($this->once())
             ->method('fetchOne')
             ->willReturn(false);
 
@@ -435,8 +449,8 @@ class CampaignSubscriberTest extends TestCase
             ->willReturn($this->queryBuilder);
 
         $this->queryBuilder->expects($this->once())
-            ->method('execute')
-            ->willReturn($this->result);
+            ->method('executeQuery')
+            ->willReturn($this->statement);
 
         $this->queryFilterFactory->expects($this->once())
             ->method('configureQueryBuilderFromSegmentFilter')
@@ -473,7 +487,7 @@ class CampaignSubscriberTest extends TestCase
             ->method('setChannel')
             ->with('customItem', 4344);
 
-        $this->result->expects($this->once())
+        $this->statement->expects($this->once())
             ->method('fetchOne')
             ->willReturn('4344');
 

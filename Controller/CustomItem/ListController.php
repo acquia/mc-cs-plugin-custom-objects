@@ -4,45 +4,65 @@ declare(strict_types=1);
 
 namespace MauticPlugin\CustomObjectsBundle\Controller\CustomItem;
 
-use Mautic\CoreBundle\Controller\CommonController;
+use Mautic\CoreBundle\Service\FlashBag;
+use Mautic\CoreBundle\Helper\UserHelper;
+use Doctrine\Persistence\ManagerRegistry;
 use Mautic\CoreBundle\Helper\InputHelper;
+use Mautic\CoreBundle\Factory\ModelFactory;
+use Mautic\CoreBundle\Translation\Translator;
+use Symfony\Component\HttpFoundation\Response;
+use Mautic\CoreBundle\Controller\CommonController;
+use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use Symfony\Component\HttpFoundation\RequestStack;
 use MauticPlugin\CustomObjectsBundle\DTO\TableConfig;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomItem;
-use MauticPlugin\CustomObjectsBundle\Exception\ForbiddenException;
-use MauticPlugin\CustomObjectsBundle\Exception\NotFoundException;
+use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use MauticPlugin\CustomObjectsBundle\Model\CustomItemModel;
 use MauticPlugin\CustomObjectsBundle\Model\CustomObjectModel;
-use MauticPlugin\CustomObjectsBundle\Provider\CustomItemPermissionProvider;
-use MauticPlugin\CustomObjectsBundle\Provider\CustomItemRouteProvider;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use MauticPlugin\CustomObjectsBundle\Exception\NotFoundException;
+use MauticPlugin\CustomObjectsBundle\Exception\ForbiddenException;
 use MauticPlugin\CustomObjectsBundle\Provider\SessionProviderFactory;
-use Symfony\Component\HttpFoundation\Response;
+use MauticPlugin\CustomObjectsBundle\Provider\CustomItemRouteProvider;
+use MauticPlugin\CustomObjectsBundle\Provider\CustomItemPermissionProvider;
 
 class ListController extends CommonController
 {
-    public function listAction(
-        SessionProviderFactory $sessionProviderFactory,
-        CustomItemModel $customItemModel,
-        CustomObjectModel $customObjectModel,
-        CustomItemPermissionProvider $permissionProvider,
-        CustomItemRouteProvider $routeProvider,
-        int $objectId,
-        int $page = 1
-    ): Response {
-        $request = $this->getCurrentRequest();
+    public function __construct(
+        ManagerRegistry $doctrine,
+        ModelFactory $modelFactory,
+        UserHelper $userHelper,
+        CoreParametersHelper $coreParametersHelper,
+        EventDispatcherInterface $dispatcher,
+        Translator $translator,
+        FlashBag $flashBag,
+        private RequestStack $requestStack,
+        CorePermissions $security,
+        private SessionProviderFactory $sessionProviderFactory,
+        private CustomItemModel $customItemModel,
+        private CustomObjectModel $customObjectModel,
+        private CustomItemPermissionProvider $permissionProvider,
+        private CustomItemRouteProvider $routeProvider
+    ) {
+        parent::__construct($doctrine, $modelFactory, $userHelper, $coreParametersHelper, $dispatcher, $translator, $flashBag, $requestStack, $security);
+    }
 
+    public function listAction(int $objectId, int $page = 1): Response
+    {
         try {
-            $permissionProvider->canViewAtAll($objectId);
-            $customObject = $customObjectModel->fetchEntity($objectId);
+            $this->permissionProvider->canViewAtAll($objectId);
+            $customObject = $this->customObjectModel->fetchEntity($objectId);
         } catch (NotFoundException $e) {
             return $this->notFound($e->getMessage());
         } catch (ForbiddenException $e) {
             return $this->accessDenied(false, $e->getMessage());
         }
 
+        $request          = $this->requestStack->getCurrentRequest();
         $filterEntityId   = (int) $request->get('filterEntityId');
         $filterEntityType = InputHelper::clean($request->get('filterEntityType'));
         $lookup           = (bool) $request->get('lookup');
-        $sessionProvider  = $sessionProviderFactory->createItemProvider($objectId, $filterEntityType, $filterEntityId, $lookup);
+        $sessionProvider  = $this->sessionProviderFactory->createItemProvider($objectId, $filterEntityType, $filterEntityId, $lookup);
         $search           = InputHelper::clean($request->get('search', $sessionProvider->getFilter()));
         $limit            = (int) $request->get('limit', $sessionProvider->getPageLimit());
         $orderBy          = $sessionProvider->getOrderBy(CustomItem::TABLE_ALIAS.'.id');
@@ -66,8 +86,8 @@ class ListController extends CommonController
         $sessionProvider->setPageLimit($limit);
         $sessionProvider->setFilter($search);
 
-        $route     = $routeProvider->buildListRoute($objectId, $page, $filterEntityType ?: null, $filterEntityId ?: null, ['lookup' => $lookup ?: null]);
-        $items     = $customItemModel->getTableData($tableConfig);
+        $route     = $this->routeProvider->buildListRoute($objectId, $page, $filterEntityType ?: null, $filterEntityId ?: null, ['lookup' => $lookup ?: null]);
+        $items     = $this->customItemModel->getTableData($tableConfig);
         $namespace = $sessionProvider->getNamespace();
         $response  = [
             'viewParameters' => [
@@ -77,7 +97,7 @@ class ListController extends CommonController
                 'filterEntityType' => $filterEntityType,
                 'lookup'           => $lookup,
                 'items'            => $items,
-                'itemCount'        => $customItemModel->getCountForTable($tableConfig),
+                'itemCount'        => $this->customItemModel->getCountForTable($tableConfig),
                 'page'             => $page,
                 'limit'            => $limit,
                 'tmpl'             => $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index',
@@ -93,7 +113,7 @@ class ListController extends CommonController
         ];
 
         if ($filterEntityId) {
-            $response['viewParameters']['fieldData'] = $customItemModel->getFieldListData($customObject, $items, $filterEntityType);
+            $response['viewParameters']['fieldData'] = $this->customItemModel->getFieldListData($customObject, $items, $filterEntityType);
         }
 
         if (!$request->isXmlHttpRequest()) {

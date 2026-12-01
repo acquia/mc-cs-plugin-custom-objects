@@ -36,7 +36,7 @@ class NegativeOperatorFilterQueryBuilderTest extends MauticMysqlTestCase
 
         parent::setUp();
 
-        $this->customItemModel = self::$container->get('mautic.custom.model.item');
+        $this->customItemModel = self::getContainer()->get('mautic.custom.model.item');
         $this->createCustomObjectWithCustomField();
         $this->em->flush();
     }
@@ -44,7 +44,7 @@ class NegativeOperatorFilterQueryBuilderTest extends MauticMysqlTestCase
     /**
      * @return iterable<string, bool[]>
      */
-    public function dataUseMergeFilter(): iterable
+    public static function dataUseMergeFilter(): iterable
     {
         yield 'Merge filter enabled' => [true];
         yield 'Merge filter disabled' => [false];

@@ -19,13 +19,13 @@ use MauticPlugin\CustomObjectsBundle\Exception\UndefinedTransformerException;
 use MauticPlugin\CustomObjectsBundle\Form\Validator\Constraints\AllowUniqueIdentifier;
 use MauticPlugin\CustomObjectsBundle\Helper\CsvHelper;
 use Symfony\Component\Form\DataTransformerInterface;
+use Mautic\CoreBundle\Translation\Translator;
 use Symfony\Component\Validator\Constraints\Callback;
 use Symfony\Component\Validator\Constraints\Length;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 use Symfony\Component\Validator\Mapping\ClassMetadata;
 use Symfony\Component\Validator\Violation\ConstraintViolationBuilderInterface;
-use Symfony\Contracts\Translation\TranslatorInterface;
 
 class CustomFieldTest extends \PHPUnit\Framework\TestCase
 {
@@ -43,25 +43,52 @@ class CustomFieldTest extends \PHPUnit\Framework\TestCase
     {
         $metadata = $this->createMock(ClassMetadata::class);
         $object   = new CustomField();
+        $matcher = $this->exactly(7);
 
-        $metadata->expects($this->exactly(7))
-            ->method('addPropertyConstraint')
-            ->withConsecutive(
-                ['label', $this->isInstanceOf(NotBlank::class)],
-                ['label', $this->isInstanceOf(Length::class)],
-                ['alias', $this->isInstanceOf(Length::class)],
-                ['type', $this->isInstanceOf(NotBlank::class)],
-                ['type', $this->isInstanceOf(Length::class)],
-                ['customObject', $this->isInstanceOf(NotBlank::class)],
-                ['defaultValue', $this->isInstanceOf(Length::class)]
-            );
+        $metadata->expects($matcher)
+            ->method('addPropertyConstraint')->willReturnCallback(function (...$parameters) use ($matcher, $metadata) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame('label', $parameters[0]);
+                $this->assertInstanceOf(NotBlank::class, $parameters[1]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame('label', $parameters[0]);
+                $this->assertInstanceOf(Length::class, $parameters[1]);
+            }
+            if ($matcher->numberOfInvocations() === 3) {
+                $this->assertSame('alias', $parameters[0]);
+                $this->assertInstanceOf(Length::class, $parameters[1]);
+            }
+            if ($matcher->numberOfInvocations() === 4) {
+                $this->assertSame('type', $parameters[0]);
+                $this->assertInstanceOf(NotBlank::class, $parameters[1]);
+            }
+            if ($matcher->numberOfInvocations() === 5) {
+                $this->assertSame('type', $parameters[0]);
+                $this->assertInstanceOf(Length::class, $parameters[1]);
+            }
+            if ($matcher->numberOfInvocations() === 6) {
+                $this->assertSame('customObject', $parameters[0]);
+                $this->assertInstanceOf(NotBlank::class, $parameters[1]);
+            }
+            if ($matcher->numberOfInvocations() === 7) {
+                $this->assertSame('defaultValue', $parameters[0]);
+                $this->assertInstanceOf(Length::class, $parameters[1]);
+            }
+            return $metadata;
+        });
+        $matcher = $this->exactly(2);
 
-        $metadata->expects($this->exactly(2))
-            ->method('addConstraint')
-            ->withConsecutive(
-                [$this->isInstanceOf(Callback::class)],
-                [$this->isInstanceOf(AllowUniqueIdentifier::class)]
-            );
+        $metadata->expects($matcher)
+            ->method('addConstraint')->willReturnCallback(function (...$parameters) use ($matcher, $metadata) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertInstanceOf(Callback::class, $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertInstanceOf(AllowUniqueIdentifier::class, $parameters[0]);
+            }
+            return $metadata;
+        });
 
         $object->loadValidatorMetadata($metadata);
     }
@@ -69,7 +96,7 @@ class CustomFieldTest extends \PHPUnit\Framework\TestCase
     public function testValidateValueWhenValid(): void
     {
         $context     = $this->createMock(ExecutionContextInterface::class);
-        $translator  = $this->createMock(TranslatorInterface::class);
+        $translator  = $this->createMock(Translator::class);
         $provider    = $this->createMock(FilterOperatorProviderInterface::class);
         $customField = new CustomField();
 
@@ -84,7 +111,7 @@ class CustomFieldTest extends \PHPUnit\Framework\TestCase
     public function testValidateValueWhenInvalid(): void
     {
         $context     = $this->createMock(ExecutionContextInterface::class);
-        $translator  = $this->createMock(TranslatorInterface::class);
+        $translator  = $this->createMock(Translator::class);
         $violation   = $this->createMock(ConstraintViolationBuilderInterface::class);
         $provider    = $this->createMock(FilterOperatorProviderInterface::class);
         $customField = new CustomField();
@@ -189,7 +216,7 @@ class CustomFieldTest extends \PHPUnit\Framework\TestCase
     {
         $customField  = new CustomField();
         $typeObject   = new DateType(
-            $this->createMock(TranslatorInterface::class),
+            $this->createMock(Translator::class),
             $this->createMock(FilterOperatorProviderInterface::class)
         );
 
@@ -222,7 +249,7 @@ class CustomFieldTest extends \PHPUnit\Framework\TestCase
         $red          = new CustomFieldOption();
         $blue         = new CustomFieldOption();
         $typeObject   = new SelectType(
-            $this->createMock(TranslatorInterface::class),
+            $this->createMock(Translator::class),
             $this->createMock(FilterOperatorProviderInterface::class)
         );
 
@@ -276,14 +303,14 @@ class CustomFieldTest extends \PHPUnit\Framework\TestCase
         $customField->addOption($optionB);
         $customField->setTypeObject(
             new SelectType(
-                $this->createMock(TranslatorInterface::class),
+                $this->createMock(Translator::class),
                 $this->createMock(FilterOperatorProviderInterface::class)
             )
         );
 
         $this->assertSame([
-            'Option A label' => 'option_a_value',
-            'Option B label' => 'option_b_value',
+             'Option A label' => 'option_a_value',
+             'Option B label' => 'option_b_value',
         ], $customField->getChoices());
     }
 
@@ -292,7 +319,7 @@ class CustomFieldTest extends \PHPUnit\Framework\TestCase
         $customField = new CustomField();
         $customField->setTypeObject(
             new CountryType(
-                $this->createMock(TranslatorInterface::class),
+                $this->createMock(Translator::class),
                 $this->createMock(FilterOperatorProviderInterface::class)
             )
         );
@@ -309,7 +336,7 @@ class CustomFieldTest extends \PHPUnit\Framework\TestCase
         $customField->addOption($optionB);
         $customField->setTypeObject(
             new SelectType(
-                $this->createMock(TranslatorInterface::class),
+                $this->createMock(Translator::class),
                 $this->createMock(FilterOperatorProviderInterface::class)
             )
         );
@@ -325,7 +352,7 @@ class CustomFieldTest extends \PHPUnit\Framework\TestCase
         $customField->addOption($optionB);
         $customField->setTypeObject(
             new SelectType(
-                $this->createMock(TranslatorInterface::class),
+                $this->createMock(Translator::class),
                 $this->createMock(FilterOperatorProviderInterface::class)
             )
         );
@@ -337,7 +364,7 @@ class CustomFieldTest extends \PHPUnit\Framework\TestCase
         $customField = new CustomField();
         $customField->setTypeObject(
             new SelectType(
-                $this->createMock(TranslatorInterface::class),
+                $this->createMock(Translator::class),
                 $this->createMock(FilterOperatorProviderInterface::class)
             )
         );
@@ -391,7 +418,7 @@ class CustomFieldTest extends \PHPUnit\Framework\TestCase
     public function testCanHaveMultipleValuesForDateType()
     {
         $typeObject = new DateType(
-            $this->createMock(TranslatorInterface::class),
+            $this->createMock(Translator::class),
             $this->createMock(FilterOperatorProviderInterface::class)
         );
         $customField = new CustomField();
@@ -403,7 +430,7 @@ class CustomFieldTest extends \PHPUnit\Framework\TestCase
     public function testCanHaveMultipleValuesForCheckboxType()
     {
         $typeObject = new CheckboxGroupType(
-            $this->createMock(TranslatorInterface::class),
+            $this->createMock(Translator::class),
             $this->createMock(FilterOperatorProviderInterface::class),
             $this->createMock(CsvHelper::class)
         );

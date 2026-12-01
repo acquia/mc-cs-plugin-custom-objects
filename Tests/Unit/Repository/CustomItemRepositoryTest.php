@@ -17,7 +17,6 @@ use MauticPlugin\CustomObjectsBundle\Entity\CustomItemXrefCustomItem;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomObject;
 use MauticPlugin\CustomObjectsBundle\Repository\CustomItemRepository;
 use PHPUnit\Framework\Assert;
-use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
 class CustomItemRepositoryTest extends TestCase
@@ -34,14 +33,11 @@ class CustomItemRepositoryTest extends TestCase
      */
     private $customItemRepository;
 
-    /**
-     * @var MockObject|ManagerRegistry
-     */
-    private $registry;
-
     protected function setUp(): void
     {
         parent::setUp();
+
+        defined('MAUTIC_TABLE_PREFIX') || define('MAUTIC_TABLE_PREFIX', '');
 
         $this->entityManager        = $this->createMock(EntityManager::class);
         $classMetadata              = $this->createMock(ClassMetadata::class);
@@ -50,13 +46,10 @@ class CustomItemRepositoryTest extends TestCase
         $this->queryBuilder         = $this->createMock(QueryBuilder::class);
         $this->expr                 = $this->createMock(Expr::class);
         $this->query                = $this->createMock(AbstractQuery::class);
-        $this->registry             = $this->createMock(ManagerRegistry::class);
-        $this->customItemRepository = new CustomItemRepository(
-            $this->registry,
-        );
-
-        $this->registry->method('getManagerForClass')->willReturn($this->entityManager);
         $this->entityManager->method('getClassMetadata')->willReturn($classMetadata);
+        $registry = $this->createMock(ManagerRegistry::class);
+        $registry->method('getManagerForClass')->willReturn($this->entityManager);
+        $this->customItemRepository = new CustomItemRepository($registry);
     }
 
     public function testCountItemsLinkedToContact(): void
@@ -78,25 +71,57 @@ class CustomItemRepositoryTest extends TestCase
             ->method('countDistinct')
             ->with('CustomItem.id')
             ->willReturn('COUNT(CustomItem.id)');
+        $matcher = $this->exactly(3);
 
-        $this->queryBuilder->expects($this->exactly(3))
-            ->method('select')
-            ->withConsecutive(['CustomItem'], ['COUNT(CustomItem.id)'], ['IDENTITY(contactReference.customItem)']);
+        $this->queryBuilder->expects($matcher)
+            ->method('select')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame('CustomItem', $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame('COUNT(CustomItem.id)', $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 3) {
+                $this->assertSame('IDENTITY(contactReference.customItem)', $parameters[0]);
+            }
+        });
+        $matcher = $this->exactly(2);
 
-        $this->queryBuilder->expects($this->exactly(2))
-            ->method('from')
-            ->withConsecutive([null, 'CustomItem'], [CustomItemXrefContact::class, 'contactReference']);
+        $this->queryBuilder->expects($matcher)
+            ->method('from')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame(null, $parameters[0]);
+                $this->assertSame('CustomItem', $parameters[1]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame(CustomItemXrefContact::class, $parameters[0]);
+                $this->assertSame('contactReference', $parameters[1]);
+            }
+        });
+        $matcher = $this->any();
 
-        $this->queryBuilder->expects($this->any())
-            ->method('where')
-            ->withConsecutive(['CustomItem.customObject = :customObjectId'], ['contactReference.contact = :contactId']);
+        $this->queryBuilder->expects($matcher)
+            ->method('where')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame('CustomItem.customObject = :customObjectId', $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame('contactReference.contact = :contactId', $parameters[0]);
+            }
+        });
+        $matcher = $this->exactly(2);
 
-        $this->queryBuilder->expects($this->exactly(2))
-            ->method('setParameter')
-            ->withConsecutive(
-                ['customObjectId', $customObjectId],
-                ['contactId', $contactId]
-            );
+        $this->queryBuilder->expects($matcher)
+            ->method('setParameter')->willReturnCallback(function (...$parameters) use ($matcher, $customObjectId, $contactId) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame('customObjectId', $parameters[0]);
+                $this->assertSame($customObjectId, $parameters[1]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame('contactId', $parameters[0]);
+                $this->assertSame($contactId, $parameters[1]);
+            }
+        });
 
         $this->query->expects($this->once())
             ->method('getSingleScalarResult')
@@ -131,34 +156,65 @@ class CustomItemRepositoryTest extends TestCase
             ->method('countDistinct')
             ->with('CustomItem.id')
             ->willReturn('COUNT(CustomItem.id)');
+        $matcher = $this->exactly(4);
 
-        $this->queryBuilder->expects($this->exactly(4))
-            ->method('select')
-            ->withConsecutive(
-                ['CustomItem'],
-                ['COUNT(CustomItem.id)'],
-                ['IDENTITY(lower.customItemLower)'],
-                ['IDENTITY(higher.customItemHigher)']
-            );
+        $this->queryBuilder->expects($matcher)
+            ->method('select')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame('CustomItem', $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame('COUNT(CustomItem.id)', $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 3) {
+                $this->assertSame('IDENTITY(lower.customItemLower)', $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 4) {
+                $this->assertSame('IDENTITY(higher.customItemHigher)', $parameters[0]);
+            }
+        });
+        $matcher = $this->exactly(3);
 
-        $this->queryBuilder->expects($this->exactly(3))
-            ->method('from')
-            ->withConsecutive([null], [CustomItemXrefCustomItem::class], [CustomItemXrefCustomItem::class]);
+        $this->queryBuilder->expects($matcher)
+            ->method('from')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame(null, $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame(CustomItemXrefCustomItem::class, $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 3) {
+                $this->assertSame(CustomItemXrefCustomItem::class, $parameters[0]);
+            }
+        });
+        $matcher = $this->exactly(3);
 
-        $this->queryBuilder->expects($this->exactly(3))
-            ->method('where')
-            ->withConsecutive(['CustomItem.customObject = :customObjectId'], ['lower.customItemHigher = :customItemId']);
+        $this->queryBuilder->expects($matcher)
+            ->method('where')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame('CustomItem.customObject = :customObjectId', $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame('lower.customItemHigher = :customItemId', $parameters[0]);
+            }
+        });
 
         $this->queryBuilder->expects($this->once())
             ->method('andWhere')
             ->with(null);
+        $matcher = $this->exactly(2);
 
-        $this->queryBuilder->expects($this->exactly(2))
-            ->method('setParameter')
-            ->withConsecutive(
-                ['customObjectId', $customObjectId],
-                ['customItemId', $customItemId]
-            );
+        $this->queryBuilder->expects($matcher)
+            ->method('setParameter')->willReturnCallback(function (...$parameters) use ($matcher, $customObjectId, $customItemId) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame('customObjectId', $parameters[0]);
+                $this->assertSame($customObjectId, $parameters[1]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame('customItemId', $parameters[0]);
+                $this->assertSame($customItemId, $parameters[1]);
+            }
+        });
 
         $this->query->expects($this->once())
             ->method('getSingleScalarResult')

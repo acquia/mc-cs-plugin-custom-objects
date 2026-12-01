@@ -2,14 +2,16 @@
 
 namespace MauticPlugin\CustomObjectsBundle\DataPersister;
 
-use ApiPlatform\Core\DataPersister\DataPersisterInterface;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomItem;
 use MauticPlugin\CustomObjectsBundle\Model\CustomItemModel;
 
-final class CustomItemDataPersister implements DataPersisterInterface
+final class CustomItemDataPersister
 {
-    public function __construct(private CustomItemModel $customItemModel)
+    private CustomItemModel $customItemModel;
+
+    public function __construct(CustomItemModel $customItemModel)
     {
+        $this->customItemModel = $customItemModel;
     }
 
     /**

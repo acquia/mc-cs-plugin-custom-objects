@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace MauticPlugin\CustomObjectsBundle\Segment\Query\Filter;
 
-use Doctrine\DBAL\DBALException;
 use Mautic\LeadBundle\Segment\ContactSegmentFilter;
 use Mautic\LeadBundle\Segment\Query\Filter\BaseFilterQueryBuilder;
 use Mautic\LeadBundle\Segment\Query\QueryBuilder;
@@ -17,22 +16,24 @@ class CustomItemNameFilterQueryBuilder extends BaseFilterQueryBuilder
 {
     use QueryBuilderManipulatorTrait;
 
+    /**
+     * @var QueryFilterHelper
+     */
+    private $filterHelper;
+
     public function __construct(
         RandomParameterName $randomParameterNameService,
-        private QueryFilterHelper $filterHelper,
+        QueryFilterHelper $filterHelper,
         EventDispatcherInterface $dispatcher
     ) {
         parent::__construct($randomParameterNameService, $dispatcher);
+        $this->filterHelper = $filterHelper;
     }
 
     public static function getServiceId(): string
     {
         return 'mautic.lead.query.builder.custom_item.value';
     }
-
-    /**
-     * @throws DBALException
-     */
     public function applyQuery(QueryBuilder $queryBuilder, ContactSegmentFilter $filter): QueryBuilder
     {
         $leadsTableAlias = $queryBuilder->getTableAlias(MAUTIC_TABLE_PREFIX.'leads');
@@ -58,10 +59,16 @@ class CustomItemNameFilterQueryBuilder extends BaseFilterQueryBuilder
         $filterQueryBuilder->select($tableAlias.'_contact.contact_id as lead_id');
         $filterQueryBuilder->andWhere($leadsTableAlias.'.id = '.$tableAlias.'_contact.contact_id');
 
-        match ($filter->getOperator()) {
-            'empty', 'neq', 'notLike' => $queryBuilder->addLogic($queryBuilder->expr()->notExists($filterQueryBuilder->getSQL()), $filter->getGlue()),
-            default                   => $queryBuilder->addLogic($queryBuilder->expr()->exists($filterQueryBuilder->getSQL()), $filter->getGlue()),
-        };
+        switch ($filter->getOperator()) {
+            case 'empty':
+            case 'neq':
+            case 'notLike':
+                $queryBuilder->addLogic($queryBuilder->expr()->notExists($filterQueryBuilder->getSQL()), $filter->getGlue());
+
+                break;
+            default:
+                $queryBuilder->addLogic($queryBuilder->expr()->exists($filterQueryBuilder->getSQL()), $filter->getGlue());
+        }
 
         $this->copyParams($filterQueryBuilder, $queryBuilder);
 

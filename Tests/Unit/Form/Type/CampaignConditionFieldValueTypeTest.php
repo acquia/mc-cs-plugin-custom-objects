@@ -10,7 +10,6 @@ use MauticPlugin\CustomObjectsBundle\Entity\CustomField;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomObject;
 use MauticPlugin\CustomObjectsBundle\Form\Type\CampaignConditionFieldValueType;
 use MauticPlugin\CustomObjectsBundle\Model\CustomFieldModel;
-use MauticPlugin\CustomObjectsBundle\Model\CustomObjectModel;
 use MauticPlugin\CustomObjectsBundle\Provider\CustomItemRouteProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -18,9 +17,8 @@ use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\HiddenType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
-use Symfony\Component\Form\FormConfigBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
-use Symfony\Contracts\Translation\TranslatorInterface;
+use Mautic\CoreBundle\Translation\Translator;
 
 final class CampaignConditionFieldValueTypeTest extends TestCase
 {
@@ -30,17 +28,12 @@ final class CampaignConditionFieldValueTypeTest extends TestCase
     private $customFieldModelMock;
 
     /**
-     * @var MockObject|CustomObjectModel
-     */
-    private $customObjectModelMock;
-
-    /**
      * @var MockObject|CustomItemRouteProvider
      */
     private $customItemRouterMock;
 
     /**
-     * @var MockObject|TranslatorInterface
+     * @var MockObject|Translator
      */
     private $translatorMock;
 
@@ -54,12 +47,10 @@ final class CampaignConditionFieldValueTypeTest extends TestCase
         parent::setUp();
 
         $this->customFieldModelMock            = $this->createMock(CustomFieldModel::class);
-        $this->customObjectModelMock           = $this->createMock(CustomObjectModel::class);
         $this->customItemRouterMock            = $this->createMock(CustomItemRouteProvider::class);
-        $this->translatorMock                  = $this->createMock(TranslatorInterface::class);
+        $this->translatorMock                  = $this->createMock(Translator::class);
         $this->campaignConditionFieldValueType = new CampaignConditionFieldValueType(
             $this->customFieldModelMock,
-            $this->customObjectModelMock,
             $this->customItemRouterMock,
             $this->translatorMock
         );
@@ -81,83 +72,95 @@ final class CampaignConditionFieldValueTypeTest extends TestCase
                 '='  => ['label' => 'a'],
                 '!=' => ['label' => 'b'],
             ]);
-        $this->translatorMock
-            ->method('trans')
-            ->withConsecutive(['a'], ['b'], ['a'], ['b'])
-            ->willReturnOnConsecutiveCalls('a', 'b', 'a', 'b');
+        $matcher = $this->exactly(4);
+        $this->translatorMock->expects($matcher)
+            ->method('trans')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame('a', $parameters[0]);
+                return 'a';
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame('b', $parameters[0]);
+                return 'b';
+            }
+            if ($matcher->numberOfInvocations() === 3) {
+                $this->assertSame('a', $parameters[0]);
+                return 'a';
+            }
+            if ($matcher->numberOfInvocations() === 4) {
+                $this->assertSame('b', $parameters[0]);
+                return 'b';
+            }
+        });
 
         $customField->setTypeObject(new IntType($this->translatorMock, $filterOperatorProviderInterfaceMock));
         $customFields = [42 => $customField];
-        $this->customObjectModelMock
-            ->expects(self::once())
-            ->method('fetchEntity')
-            ->with($customObject->getId())
-            ->willReturn($customObject);
         $this->customFieldModelMock
             ->expects(self::once())
             ->method('fetchCustomFieldsForObject')
             ->with($customObject)
             ->willReturn($customFields);
         $formBuilderMock = $this->createMock(FormBuilderInterface::class);
-        $formBuilderMock
-            ->method('add')
-            ->withConsecutive(
-                [
-                    'field',
-                    ChoiceType::class,
-                    [
-                        'required' => true,
-                        'label'    => 'custom.item.field',
-                        'choices'  => [
-                            'Cheese' => 42,
-                        ],
-                        'attr'     => [
-                            'class' => 'form-control',
-                        ],
-                        'choice_attr' => [
-                            'Cheese' => [
-                                'data-operators'  => '{"=":"a","!=":"b"}',
-                                'data-options'    => '[]',
-                                'data-field-type' => 'int',
-                            ],
+        $matcher = $this->exactly(4);
+        $formBuilderMock->expects($matcher)
+            ->method('add')->willReturnCallback(function (...$parameters) use ($formBuilderMock, $matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame('field', $parameters[0]);
+                $this->assertSame(ChoiceType::class, $parameters[1]);
+                $this->assertSame([
+                    'required' => true,
+                    'label'    => 'custom.item.field',
+                    'choices'  => [
+                        'Cheese' => 42,
+                    ],
+                    'attr'     => [
+                        'class' => 'form-control',
+                    ],
+                    'choice_attr' => [
+                        'Cheese' => [
+                            'data-operators'  => '{"=":"a","!=":"b"}',
+                            'data-options'    => '[]',
+                            'data-field-type' => 'int',
                         ],
                     ],
-                ],
-                [
-                    'operator',
-                    ChoiceType::class,
-                    [
-                        'required' => true,
-                        'label'    => 'custom.item.operator',
-                        'choices'  => [
-                            'a' => '=',
-                            'b' => '!=',
-                        ],
-                        'attr'     => ['class' => 'link-custom-item-id'],
+                ], $parameters[2]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame('operator', $parameters[0]);
+                $this->assertSame(ChoiceType::class, $parameters[1]);
+                $this->assertSame([
+                    'required' => true,
+                    'label'    => 'custom.item.operator',
+                    'choices'  => [
+                        'a' => '=',
+                        'b' => '!=',
                     ],
-                ],
-                [
-                    'value',
-                    TextType::class,
-                    [
-                        'required' => true,
-                        'label'    => 'custom.item.field.value',
-                        'attr'     => ['class' => 'form-control'],
-                    ],
-                ],
-                [
-                    'customObjectId',
-                    HiddenType::class,
-                    ['data' => 42],
-                ]
-            );
+                    'attr'     => ['class' => 'link-custom-item-id'],
+                ], $parameters[2]);
+            }
+            if ($matcher->numberOfInvocations() === 3) {
+                $this->assertSame('value', $parameters[0]);
+                $this->assertSame(TextType::class, $parameters[1]);
+                $this->assertSame([
+                    'required' => true,
+                    'label'    => 'custom.item.field.value',
+                    'attr'     => ['class' => 'form-control'],
+                ], $parameters[2]);
+            }
+            if ($matcher->numberOfInvocations() === 4) {
+                $this->assertSame('customObjectId', $parameters[0]);
+                $this->assertSame(HiddenType::class, $parameters[1]);
+                $this->assertSame(['data' => 42], $parameters[2]);
+            }
+            return $formBuilderMock;
+        });
         $options = [
-            'customObjectId' => $customObject->getId(),
-            'data'           => [
+            'customObject' => $customObject,
+            'data'         => [
                 'field' => 42,
             ],
         ];
-        $formConfigBuilderMock = $this->createMock(FormConfigBuilderInterface::class);
+        $formConfigBuilderMock = $this->createMock(FormBuilderInterface::class);
         $formBuilderMock
             ->expects($this->once())
             ->method('get')
@@ -173,7 +176,7 @@ final class CampaignConditionFieldValueTypeTest extends TestCase
         $resolver
             ->expects(self::once())
             ->method('setRequired')
-            ->with(['customObjectId']);
+            ->with(['customObject']);
 
         $this->campaignConditionFieldValueType->configureOptions($resolver);
     }

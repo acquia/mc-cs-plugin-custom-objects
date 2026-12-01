@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MauticPlugin\CustomObjectsBundle\CustomFieldType\DataTransformer;
 
+use DateTimeImmutable;
 use Symfony\Component\Form\DataTransformerInterface;
 
 class DateTimeAtomTransformer implements DataTransformerInterface
@@ -11,10 +12,10 @@ class DateTimeAtomTransformer implements DataTransformerInterface
     /**
      * {@inheritdoc}
      */
-    public function transform($value)
+    public function transform(mixed $value): mixed
     {
         if ($value) {
-            return new \DateTimeImmutable($value);
+            return new DateTimeImmutable($value);
         }
 
         return null;
@@ -23,7 +24,7 @@ class DateTimeAtomTransformer implements DataTransformerInterface
     /**
      * {@inheritdoc}
      */
-    public function reverseTransform($value)
+    public function reverseTransform(mixed $value): mixed
     {
         if (!$value) {
             return null;

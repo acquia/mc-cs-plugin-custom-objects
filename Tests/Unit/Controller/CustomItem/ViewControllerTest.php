@@ -4,8 +4,15 @@ declare(strict_types=1);
 
 namespace MauticPlugin\CustomObjectsBundle\Tests\Unit\Controller\CustomItem;
 
+use Doctrine\Persistence\ManagerRegistry;
+use Mautic\CoreBundle\Factory\ModelFactory;
 use Mautic\CoreBundle\Form\Type\DateRangeType;
+use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Model\AuditLogModel;
+use Mautic\CoreBundle\Security\Permissions\CorePermissions;
+use Mautic\CoreBundle\Service\FlashBag;
+use Mautic\CoreBundle\Translation\Translator;
 use MauticPlugin\CustomObjectsBundle\Controller\CustomItem\ViewController;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomItem;
 use MauticPlugin\CustomObjectsBundle\Exception\ForbiddenException;
@@ -15,13 +22,12 @@ use MauticPlugin\CustomObjectsBundle\Model\CustomItemXrefContactModel;
 use MauticPlugin\CustomObjectsBundle\Provider\CustomItemPermissionProvider;
 use MauticPlugin\CustomObjectsBundle\Provider\CustomItemRouteProvider;
 use MauticPlugin\CustomObjectsBundle\Tests\Unit\Controller\ControllerTestCase;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
-use Symfony\Component\HttpFoundation\ParameterBag;
-use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
-#[\AllowDynamicProperties]
 class ViewControllerTest extends ControllerTestCase
 {
     private const OBJECT_ID = 33;
@@ -46,6 +52,15 @@ class ViewControllerTest extends ControllerTestCase
     {
         parent::setUp();
 
+        $doctrine             = $this->createMock(ManagerRegistry::class);
+        $modelFactory         = $this->createMock(ModelFactory::class);
+        $userHelper           = $this->createMock(UserHelper::class);
+        $coreParametersHelper = $this->createMock(CoreParametersHelper::class);
+        $dispatcher           = $this->createMock(EventDispatcherInterface::class);
+        $translator           = $this->createMock(Translator::class);
+        $flashBag             = $this->createMock(FlashBag::class);
+        $this->requestStack   = $this->createMock(RequestStack::class);
+        $security             = $this->createMock(CorePermissions::class);
         $this->customItemModel            = $this->createMock(CustomItemModel::class);
         $this->customItemXrefContactModel = $this->createMock(CustomItemXrefContactModel::class);
         $this->auditLog                   = $this->createMock(AuditLogModel::class);
@@ -54,22 +69,22 @@ class ViewControllerTest extends ControllerTestCase
         $this->formFactory                = $this->createMock(FormFactoryInterface::class);
         $this->form                       = $this->createMock(FormInterface::class);
         $this->customItem                 = $this->createMock(CustomItem::class);
-        $this->request                    = $this->createMock(Request::class);
-        $this->requestStack->expects($this->any())
-            ->method('getCurrentRequest')
-            ->willReturn($this->request);
-
         $this->viewController             = new ViewController(
-            $this->managerRegistry,
-            $this->mauticFactory,
-            $this->modelFactory,
-            $this->userHelper,
-            $this->coreParametersHelper,
-            $this->dispatcher,
-            $this->translator,
-            $this->flashBag,
+            $doctrine,
+            $modelFactory,
+            $userHelper,
+            $coreParametersHelper,
+            $dispatcher,
+            $translator,
+            $flashBag,
             $this->requestStack,
-            $this->security
+            $security,
+            $this->formFactory,
+            $this->customItemModel,
+            $this->customItemXrefContactModel,
+            $this->auditLog,
+            $this->permissionProvider,
+            $this->routeProvider
         );
 
         $this->addSymfonyDependencies($this->viewController);
@@ -87,22 +102,7 @@ class ViewControllerTest extends ControllerTestCase
         $this->routeProvider->expects($this->never())
             ->method('buildViewRoute');
 
-        $post                   = $this->createMock(ParameterBag::class);
-        $this->request->request = $post;
-        $post->expects($this->once())
-            ->method('all')
-            ->willReturn([]);
-
-        $this->viewController->viewAction(
-            $this->formFactory,
-            $this->customItemModel,
-            $this->customItemXrefContactModel,
-            $this->auditLog,
-            $this->permissionProvider,
-            $this->routeProvider,
-            self::OBJECT_ID,
-            self::ITEM_ID
-        );
+        $this->viewController->viewAction(self::OBJECT_ID, self::ITEM_ID);
     }
 
     public function testViewActionIfCustomItemForbidden(): void
@@ -118,22 +118,9 @@ class ViewControllerTest extends ControllerTestCase
         $this->routeProvider->expects($this->never())
             ->method('buildViewRoute');
 
-        $this->security->expects($this->once())
-            ->method('isAnonymous')
-            ->willReturn(true);
-
         $this->expectException(AccessDeniedHttpException::class);
 
-        $this->viewController->viewAction(
-            $this->formFactory,
-            $this->customItemModel,
-            $this->customItemXrefContactModel,
-            $this->auditLog,
-            $this->permissionProvider,
-            $this->routeProvider,
-            self::OBJECT_ID,
-            self::ITEM_ID
-        );
+        $this->viewController->viewAction(self::OBJECT_ID, self::ITEM_ID);
     }
 
     public function testViewAction(): void
@@ -191,15 +178,6 @@ class ViewControllerTest extends ControllerTestCase
             ->method('getLogForObject')
             ->with('customItem', self::ITEM_ID, '2019-01-04 10:20:30', 10, 'customObjects');
 
-        $this->viewController->viewAction(
-            $this->formFactory,
-            $this->customItemModel,
-            $this->customItemXrefContactModel,
-            $this->auditLog,
-            $this->permissionProvider,
-            $this->routeProvider,
-            self::OBJECT_ID,
-            self::ITEM_ID
-        );
+        $this->viewController->viewAction(self::OBJECT_ID, self::ITEM_ID);
     }
 }
