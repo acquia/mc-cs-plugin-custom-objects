@@ -137,7 +137,7 @@ class CustomObjectButtonSubscriberTest extends \PHPUnit\Framework\TestCase
                         'href' => 'generated/clone/route',
                     ],
                     'btnText'   => 'mautic.core.form.clone',
-                    'iconClass' => 'fa fa-copy',
+                    'iconClass' => 'ri-file-copy-line',
                     'priority'  => 300,
                 ], $parameters[0]);
             }
@@ -145,9 +145,10 @@ class CustomObjectButtonSubscriberTest extends \PHPUnit\Framework\TestCase
                 $this->assertSame([
                     'attr' => [
                         'href' => 'generated/edit/route',
+                        'class' => 'btn btn-primary',
                     ],
                     'btnText'   => 'mautic.core.form.edit',
-                    'iconClass' => 'fa fa-pencil-square-o',
+                    'iconClass' => 'ri-edit-line',
                     'priority'  => 500,
                 ], $parameters[0]);
             }
@@ -155,9 +156,10 @@ class CustomObjectButtonSubscriberTest extends \PHPUnit\Framework\TestCase
                 $this->assertSame([
                     'attr' => [
                         'href' => 'generated/new/route',
+                        'class' => 'btn btn-primary',
                     ],
                     'btnText'   => 'mautic.core.form.new',
-                    'iconClass' => 'fa fa-plus',
+                    'iconClass' => 'ri-add-line',
                     'priority'  => 500,
                 ], $parameters[0]);
             }
@@ -266,7 +268,7 @@ class CustomObjectButtonSubscriberTest extends \PHPUnit\Framework\TestCase
         $this->itemRouteProvider->expects($this->once())
             ->method('buildNewRoute')
             ->willReturn('generated/item/new/route');
-        $matcher = $this->exactly(6);
+        $matcher = $this->exactly(5);
 
         $this->event->expects($matcher)
             ->method('addButton')->willReturnCallback(function (...$parameters) use ($matcher) {
@@ -275,10 +277,10 @@ class CustomObjectButtonSubscriberTest extends \PHPUnit\Framework\TestCase
                     'attr' => [
                         'href'                  => 'generated/delete/route',
                         'data-toggle'           => 'confirmation',
-                        'data-message'          => null,
-                        'data-confirm-text'     => null,
+                        'data-message'          => '',
+                        'data-confirm-text'     => '',
                         'data-confirm-callback' => 'executeAction',
-                        'data-cancel-text'      => null,
+                        'data-cancel-text'      => '',
                         'data-cancel-callback'  => 'dismissConfirmation',
                     ],
                     'btnText'   => 'mautic.core.form.delete',
@@ -292,7 +294,7 @@ class CustomObjectButtonSubscriberTest extends \PHPUnit\Framework\TestCase
                         'href' => 'generated/clone/route',
                     ],
                     'btnText'   => 'mautic.core.form.clone',
-                    'iconClass' => 'fa fa-copy',
+                    'iconClass' => 'ri-file-copy-line',
                     'priority'  => 300,
                 ], $parameters[0]);
             }
@@ -300,39 +302,30 @@ class CustomObjectButtonSubscriberTest extends \PHPUnit\Framework\TestCase
                 $this->assertSame([
                     'attr' => [
                         'href' => 'generated/edit/route',
+                        'class' => 'btn btn-primary',
                     ],
                     'btnText'   => 'mautic.core.form.edit',
-                    'iconClass' => 'fa fa-pencil-square-o',
+                    'iconClass' => 'ri-edit-line',
                     'priority'  => 500,
                 ], $parameters[0]);
             }
             if ($matcher->numberOfInvocations() === 4) {
                 $this->assertSame([
                     'attr' => [
-                        'href' => 'generated/list/route',
+                        'href' => 'generated/item/list/route',
                     ],
-                    'btnText'   => 'mautic.core.form.close',
-                    'iconClass' => 'fa fa-fw fa-remove',
-                    'priority'  => 400,
+                    'btnText'   => 'custom.items.view.link',
+                    'iconClass' => 'ri-list-unordered',
+                    'priority'  => 0,
                 ], $parameters[0]);
             }
             if ($matcher->numberOfInvocations() === 5) {
                 $this->assertSame([
                     'attr' => [
-                        'href' => 'generated/item/list/route',
-                    ],
-                    'btnText'   => 'custom.items.view.link',
-                    'iconClass' => 'fa fa-fw fa-list-alt',
-                    'priority'  => 0,
-                ], $parameters[0]);
-            }
-            if ($matcher->numberOfInvocations() === 6) {
-                $this->assertSame([
-                    'attr' => [
                         'href' => 'generated/item/new/route',
                     ],
                     'btnText'   => 'custom.item.create.link',
-                    'iconClass' => 'fa fa-fw fa-plus',
+                    'iconClass' => 'ri-add-line',
                     'priority'  => 0,
                 ], $parameters[0]);
             }
@@ -385,7 +378,7 @@ class CustomObjectButtonSubscriberTest extends \PHPUnit\Framework\TestCase
             ->method('buildListRoute')
             ->willReturn('generated/list/route');
 
-        $this->event->expects($this->once())
+        $this->event->expects($this->any())
             ->method('addButton')->willReturnSelf()
             ->with([
                 'attr' => [

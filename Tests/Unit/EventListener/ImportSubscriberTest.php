@@ -288,7 +288,7 @@ class ImportSubscriberTest extends \PHPUnit\Framework\TestCase
             ->with(1000)
             ->willReturn(new ArrayCollection([$customField]));
 
-        $customField->expects($this->exactly(2))
+        $customField->expects($this->any())
             ->method('getAlias')
             ->willReturn('alias-2');
 

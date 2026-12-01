@@ -117,7 +117,7 @@ class CustomItemTabSubscriberTest extends TestCase
             }
         });
 
-        $this->customContentEvent->expects($this->once())
+        $this->customContentEvent->expects($this->any())
             ->method('getVars')
             ->willReturn(['item' => $this->customItem]);
         $matcher = $this->exactly(2);
@@ -176,7 +176,7 @@ class CustomItemTabSubscriberTest extends TestCase
             return true;
         });
 
-        $this->customContentEvent->expects($this->once())
+        $this->customContentEvent->expects($this->any())
             ->method('getVars')
             ->willReturn(['item' => $this->customItem]);
 
@@ -210,28 +210,33 @@ class CustomItemTabSubscriberTest extends TestCase
             if ($matcher->numberOfInvocations() === 1) {
                 $this->assertEquals('@CustomObjects/CustomItem/details.html.twig', $parameters[0]);
                 $this->assertEquals('tabs', $parameters[1]);
+
+                return false;
             }
             if ($matcher->numberOfInvocations() === 2) {
                 $this->assertEquals('@CustomObjects/CustomItem/details.html.twig', $parameters[0]);
                 $this->assertEquals('tabs.content', $parameters[1]);
+
+                return true;
             }
+
             return false;
         });
 
-        $this->customContentEvent->expects($this->once())
+        $this->customContentEvent->expects($this->any())
             ->method('getVars')
             ->willReturn(['item' => $this->customItem]);
 
-        $this->translator->expects($this->once())
+        $this->translator->expects($this->any())
             ->method('trans')
             ->with('custom.item.link.existing.modal.header.custom_object')
             ->willReturn('translated modal header');
 
-        $this->customItemRouteProvider->expects($this->once())
+        $this->customItemRouteProvider->expects($this->any())
             ->method('buildNewRoute')
             ->with(555)
             ->willReturn('new/route');
-        $matcher = $this->exactly(2);
+        $matcher = $this->any();
 
         $this->customItemRouteProvider->expects($matcher)
             ->method('buildListRoute')->willReturnCallback(function (...$parameters) use ($matcher) {

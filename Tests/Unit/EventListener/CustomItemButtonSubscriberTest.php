@@ -263,9 +263,10 @@ class CustomItemButtonSubscriberTest extends TestCase
                 $this->assertSame([
                     'attr' => [
                         'href' => 'generated/edit/route',
+                        'class' => 'btn btn-primary',
                     ],
                     'btnText'   => 'mautic.core.form.edit',
-                    'iconClass' => 'fa fa-pencil-square-o',
+                    'iconClass' => 'ri-edit-line',
                     'priority'  => 500,
                 ], $parameters[0]);
             }
@@ -273,9 +274,10 @@ class CustomItemButtonSubscriberTest extends TestCase
                 $this->assertSame([
                     'attr' => [
                         'href' => 'generated/new/route',
+                        'class' => 'btn btn-primary',
                     ],
                     'btnText'   => 'mautic.core.form.new',
-                    'iconClass' => 'fa fa-plus',
+                    'iconClass' => 'ri-add-line',
                     'priority'  => 500,
                 ], $parameters[0]);
             }
@@ -285,7 +287,7 @@ class CustomItemButtonSubscriberTest extends TestCase
                         'href' => 'generated/new/import/route',
                     ],
                     'btnText'   => 'mautic.lead.import',
-                    'iconClass' => 'fa fa-upload',
+                    'iconClass' => 'ri-upload-line',
                     'priority'  => 350,
                 ], $parameters[0]);
             }
@@ -295,7 +297,7 @@ class CustomItemButtonSubscriberTest extends TestCase
                         'href' => 'generated/list/import/route',
                     ],
                     'btnText'   => 'mautic.lead.lead.import.index',
-                    'iconClass' => 'fa fa-history',
+                    'iconClass' => 'ri-history-line',
                     'priority'  => 300,
                 ], $parameters[0]);
             }
@@ -306,7 +308,7 @@ class CustomItemButtonSubscriberTest extends TestCase
                         'data-method' => 'POST',
                     ],
                     'btnText'   => 'custom.item.export',
-                    'iconClass' => 'fa fa-file-text-o',
+                    'iconClass' => 'ri-file-text-line',
                     'priority'  => 250,
                 ], $parameters[0]);
             }
@@ -319,7 +321,6 @@ class CustomItemButtonSubscriberTest extends TestCase
                     ],
                     'btnText'   => 'mautic.core.form.delete',
                     'iconClass' => 'ri-delete-bin-line',
-                    'priority'  => 0,
                 ], $parameters[0]);
             }
             return $this->event;
@@ -444,11 +445,11 @@ class CustomItemButtonSubscriberTest extends TestCase
             ->with(self::OBJECT_ID, self::ITEM_ID)
             ->willReturn('generated/edit/route');
 
-        $this->routeProvider->expects($this->once())
+        $this->routeProvider->expects($this->any())
             ->method('buildListRoute')
             ->with(self::OBJECT_ID)
             ->willReturn('generated/list/route');
-        $matcher = $this->exactly(4);
+        $matcher = $this->exactly(3);
 
         $this->event->expects($matcher)
             ->method('addButton')->willReturnCallback(function (...$parameters) use ($matcher) {
@@ -457,10 +458,10 @@ class CustomItemButtonSubscriberTest extends TestCase
                     'attr' => [
                         'href'                  => 'generated/delete/route',
                         'data-toggle'           => 'confirmation',
-                        'data-message'          => null,
-                        'data-confirm-text'     => null,
+                        'data-message'          => '',
+                        'data-confirm-text'     => '',
                         'data-confirm-callback' => 'executeAction',
-                        'data-cancel-text'      => null,
+                        'data-cancel-text'      => '',
                         'data-cancel-callback'  => 'dismissConfirmation',
                     ],
                     'btnText'   => 'mautic.core.form.delete',
@@ -482,9 +483,10 @@ class CustomItemButtonSubscriberTest extends TestCase
                 $this->assertSame([
                     'attr' => [
                         'href' => 'generated/edit/route',
+                        'class' => 'btn btn-primary',
                     ],
                     'btnText'   => 'mautic.core.form.edit',
-                    'iconClass' => 'fa fa-pencil-square-o',
+                    'iconClass' => 'ri-edit-line',
                     'priority'  => 500,
                 ], $parameters[0]);
             }

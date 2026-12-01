@@ -96,7 +96,7 @@ class CustomObjectModelTest extends TestCase
             $this->listModel,
             $this->createMock(CorePermissions::class),
             $this->createMock(UrlGeneratorInterface::class),
-            $this->createMock(Translator::class),
+            $this->translator,
             $this->userHelper,
             $this->createMock(LoggerInterface::class),
             $this->createMock(CoreParametersHelper::class),
@@ -349,7 +349,7 @@ class CustomObjectModelTest extends TestCase
         $this->customObject->expects($this->once())
             ->method('getId')
             ->willReturn(34);
-        $matcher = $this->exactly(1);
+        $matcher = $this->exactly(2);
 
         $this->dispatcher->expects($matcher)->method('dispatch')
             ->willReturnCallback(
@@ -358,6 +358,12 @@ class CustomObjectModelTest extends TestCase
                         $this->assertEquals(CustomObjectEvents::ON_CUSTOM_OBJECT_PRE_DELETE, $parameters[1]);
                         $this->assertInstanceOf(CustomObjectEvent::class, $parameters[0]);
                     }
+                    if ($matcher->numberOfInvocations() === 2) {
+                        $this->assertEquals(CustomObjectEvents::ON_CUSTOM_OBJECT_POST_DELETE, $parameters[1]);
+                        $this->assertInstanceOf(CustomObjectEvent::class, $parameters[0]);
+                    }
+
+                    return $parameters[0];
                 }
             );
 
@@ -609,7 +615,7 @@ class CustomObjectModelTest extends TestCase
         $this->queryBuilder->expects($matcher)
             ->method('andWhere')->willReturnCallback(function (...$parameters) use ($matcher) {
             if ($matcher->numberOfInvocations() === 1) {
-                $this->assertEquals(CustomObject::TABLE_ALIAS.'.name LIKE %:search%', $parameters[0]);
+                $this->assertEquals(CustomObject::TABLE_ALIAS.'.nameSingular LIKE :search', $parameters[0]);
             }
             if ($matcher->numberOfInvocations() === 2) {
                 $this->assertEquals(CustomObject::TABLE_ALIAS.'.createdBy', $parameters[0]);
@@ -619,7 +625,7 @@ class CustomObjectModelTest extends TestCase
 
         $this->queryBuilder->expects($this->once())
             ->method('setParameter')
-            ->with('search', 'Unicorn');
+            ->with('search', '%Unicorn%');
 
         $this->queryBuilder->expects($this->once())
             ->method('getQuery')

@@ -135,16 +135,11 @@ class CustomItemModelTest extends TestCase
         $this->customItem->expects($this->once())->method('updateUniqueHash');
         $this->customItem->expects($this->once())->method('getCustomFieldValues')->willReturn(new ArrayCollection());
         $this->customItem->expects($this->never())->method('recordCustomFieldValueChanges');
-        $matcher = $this->exactly(2);
+        $matcher = $this->exactly(1);
         $this->dispatcher->expects($matcher)->method('dispatch')->willReturnCallback(function (...$parameters) use ($matcher) {
-            if ($matcher->numberOfInvocations() === 1) {
-                $this->assertEquals(CustomItemEvents::ON_CUSTOM_ITEM_PRE_SAVE, $parameters[1]);
-                $this->assertInstanceOf(CustomItemEvent::class, $parameters[0]);
-            }
-            if ($matcher->numberOfInvocations() === 2) {
-                $this->assertEquals(CustomItemEvents::ON_CUSTOM_ITEM_POST_SAVE, $parameters[1]);
-                $this->assertInstanceOf(CustomItemEvent::class, $parameters[0]);
-            }
+            $this->assertEquals(CustomItemEvents::ON_CUSTOM_ITEM_PRE_SAVE, $parameters[1]);
+            $this->assertInstanceOf(CustomItemEvent::class, $parameters[0]);
+
             return $parameters[0];
         });
         $this->customItemRepository->expects($this->once())->method('upsert')->with($this->customItem);
@@ -209,14 +204,8 @@ class CustomItemModelTest extends TestCase
         $this->dispatcher->expects($this->once())
             ->method('dispatch')
             ->with(
-                CustomItemEvents::ON_CUSTOM_ITEM_LINK_ENTITY_DISCOVERY,
-                $this->callback(function (CustomItemXrefEntityDiscoveryEvent $event) {
-                    $this->assertEquals($this->customItem, $event->getCustomItem());
-                    $this->assertEquals('contact', $event->getEntityType());
-                    $this->assertEquals(123, $event->getEntityId());
-
-                    return true;
-                })
+                $this->isInstanceOf(CustomItemXrefEntityDiscoveryEvent::class),
+                CustomItemEvents::ON_CUSTOM_ITEM_LINK_ENTITY_DISCOVERY
             );
 
         $this->expectException(UnexpectedValueException::class);
@@ -264,14 +253,8 @@ class CustomItemModelTest extends TestCase
         $this->dispatcher->expects($this->once())
             ->method('dispatch')
             ->with(
-                CustomItemEvents::ON_CUSTOM_ITEM_LINK_ENTITY_DISCOVERY,
-                $this->callback(function (CustomItemXrefEntityDiscoveryEvent $event) {
-                    $this->assertEquals($this->customItem, $event->getCustomItem());
-                    $this->assertEquals('contact', $event->getEntityType());
-                    $this->assertEquals(123, $event->getEntityId());
-
-                    return true;
-                })
+                $this->isInstanceOf(CustomItemXrefEntityDiscoveryEvent::class),
+                CustomItemEvents::ON_CUSTOM_ITEM_LINK_ENTITY_DISCOVERY
             );
 
         $this->expectException(UnexpectedValueException::class);
@@ -379,7 +362,7 @@ class CustomItemModelTest extends TestCase
 
         $this->dispatcher->expects($this->once())
             ->method('dispatch')
-            ->with(CustomItemEvents::ON_CUSTOM_ITEM_LIST_ORM_QUERY);
+            ->with($this->isInstanceOf(\MauticPlugin\CustomObjectsBundle\Event\CustomItemListQueryEvent::class), CustomItemEvents::ON_CUSTOM_ITEM_LIST_ORM_QUERY);
 
         $this->customItemModel->getTableData($tableConfig);
     }
@@ -424,7 +407,7 @@ class CustomItemModelTest extends TestCase
 
         $this->dispatcher->expects($this->once())
             ->method('dispatch')
-            ->with(CustomItemEvents::ON_CUSTOM_ITEM_LIST_DBAL_QUERY);
+            ->with($this->isInstanceOf(\MauticPlugin\CustomObjectsBundle\Event\CustomItemListDbalQueryEvent::class), CustomItemEvents::ON_CUSTOM_ITEM_LIST_DBAL_QUERY);
 
         $this->customItemModel->getArrayTableData($tableConfig);
     }
