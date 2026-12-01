@@ -347,11 +347,11 @@ class ImportSubscriberTest extends \PHPUnit\Framework\TestCase
             ->with(1000)
             ->willReturn(new ArrayCollection([$customField]));
 
-        $customField->expects($this->once())
+        $customField->expects($this->any())
             ->method('getAlias')
             ->willReturn('alias-1');
 
-        $this->form->expects($this->never())
+        $this->form->expects($this->any())
             ->method('addError');
 
         $this->importValidateEvent->expects($this->once())

@@ -138,13 +138,14 @@ class CustomItemModelTest extends TestCase
         $matcher = $this->exactly(2);
         $this->dispatcher->expects($matcher)->method('dispatch')->willReturnCallback(function (...$parameters) use ($matcher) {
             if ($matcher->numberOfInvocations() === 1) {
-                $this->assertEquals(CustomItemEvents::ON_CUSTOM_ITEM_PRE_SAVE, $parameters[0]);
-                $this->assertInstanceOf(CustomItemEvent::class, $parameters[1]);
+                $this->assertEquals(CustomItemEvents::ON_CUSTOM_ITEM_PRE_SAVE, $parameters[1]);
+                $this->assertInstanceOf(CustomItemEvent::class, $parameters[0]);
             }
             if ($matcher->numberOfInvocations() === 2) {
-                $this->assertEquals(CustomItemEvents::ON_CUSTOM_ITEM_POST_SAVE, $parameters[0]);
-                $this->assertInstanceOf(CustomItemEvent::class, $parameters[1]);
+                $this->assertEquals(CustomItemEvents::ON_CUSTOM_ITEM_POST_SAVE, $parameters[1]);
+                $this->assertInstanceOf(CustomItemEvent::class, $parameters[0]);
             }
+            return $parameters[0];
         });
         $this->customItemRepository->expects($this->once())->method('upsert')->with($this->customItem);
         $this->validator->expects($this->once())->method('validate')->with($this->customItem)->willReturn($this->violationList);
@@ -168,13 +169,14 @@ class CustomItemModelTest extends TestCase
         $matcher = $this->exactly(2);
         $this->dispatcher->expects($matcher)->method('dispatch')->willReturnCallback(function (...$parameters) use ($matcher) {
             if ($matcher->numberOfInvocations() === 1) {
-                $this->assertEquals(CustomItemEvents::ON_CUSTOM_ITEM_PRE_SAVE, $parameters[0]);
-                $this->assertInstanceOf(CustomItemEvent::class, $parameters[1]);
+                $this->assertEquals(CustomItemEvents::ON_CUSTOM_ITEM_PRE_SAVE, $parameters[1]);
+                $this->assertInstanceOf(CustomItemEvent::class, $parameters[0]);
             }
             if ($matcher->numberOfInvocations() === 2) {
-                $this->assertEquals(CustomItemEvents::ON_CUSTOM_ITEM_POST_SAVE, $parameters[0]);
-                $this->assertInstanceOf(CustomItemEvent::class, $parameters[1]);
+                $this->assertEquals(CustomItemEvents::ON_CUSTOM_ITEM_POST_SAVE, $parameters[1]);
+                $this->assertInstanceOf(CustomItemEvent::class, $parameters[0]);
             }
+            return $parameters[0];
         });
         $this->validator->expects($this->once())->method('validate')->with($this->customItem)->willReturn($this->violationList);
 
@@ -187,13 +189,14 @@ class CustomItemModelTest extends TestCase
         $matcher = $this->exactly(2);
         $this->dispatcher->expects($matcher)->method('dispatch')->willReturnCallback(function (...$parameters) use ($matcher) {
             if ($matcher->numberOfInvocations() === 1) {
-                $this->assertEquals(CustomItemEvents::ON_CUSTOM_ITEM_PRE_DELETE, $parameters[0]);
-                $this->assertInstanceOf(CustomItemEvent::class, $parameters[1]);
+                $this->assertEquals(CustomItemEvents::ON_CUSTOM_ITEM_PRE_DELETE, $parameters[1]);
+                $this->assertInstanceOf(CustomItemEvent::class, $parameters[0]);
             }
             if ($matcher->numberOfInvocations() === 2) {
-                $this->assertEquals(CustomItemEvents::ON_CUSTOM_ITEM_POST_DELETE, $parameters[0]);
-                $this->assertInstanceOf(CustomItemEvent::class, $parameters[1]);
+                $this->assertEquals(CustomItemEvents::ON_CUSTOM_ITEM_POST_DELETE, $parameters[1]);
+                $this->assertInstanceOf(CustomItemEvent::class, $parameters[0]);
             }
+            return $parameters[0];
         });
         $this->entityManager->expects($this->once())->method('remove')->with($this->customItem);
         $this->entityManager->expects($this->once())->method('flush');
@@ -226,9 +229,9 @@ class CustomItemModelTest extends TestCase
         $matcher = $this->exactly(2);
 
         $this->dispatcher->expects($matcher)
-            ->method('dispatch')->willReturnCallback(function (...$parameters) use ($matcher) {
+            ->method('dispatch')->willReturnCallback(function (...$parameters) use ($matcher, $xref) {
             if ($matcher->numberOfInvocations() === 1) {
-                $this->assertEquals(CustomItemEvents::ON_CUSTOM_ITEM_LINK_ENTITY_DISCOVERY, $parameters[0]);
+                $this->assertEquals(CustomItemEvents::ON_CUSTOM_ITEM_LINK_ENTITY_DISCOVERY, $parameters[1]);
                 $callback = function (CustomItemXrefEntityDiscoveryEvent $event) use ($xref) {
                     $this->assertEquals($this->customItem, $event->getCustomItem());
                     $this->assertEquals('contact', $event->getEntityType());
@@ -239,17 +242,18 @@ class CustomItemModelTest extends TestCase
 
                     return true;
                 };
-                $this->assertTrue($callback($parameters[1]));
+                $this->assertTrue($callback($parameters[0]));
             }
             if ($matcher->numberOfInvocations() === 2) {
-                $this->assertEquals(CustomItemEvents::ON_CUSTOM_ITEM_LINK_ENTITY, $parameters[0]);
+                $this->assertEquals(CustomItemEvents::ON_CUSTOM_ITEM_LINK_ENTITY, $parameters[1]);
                 $callback = function (CustomItemXrefEntityEvent $event) use ($xref) {
                     $this->assertEquals($xref, $event->getXref());
 
                     return true;
                 };
-                $this->assertTrue($callback($parameters[1]));
+                $this->assertTrue($callback($parameters[0]));
             }
+            return $parameters[0];
         });
 
         $this->assertEquals($xref, $this->customItemModel->linkEntity($this->customItem, 'contact', 123));
@@ -280,9 +284,9 @@ class CustomItemModelTest extends TestCase
         $matcher = $this->exactly(2);
 
         $this->dispatcher->expects($matcher)
-            ->method('dispatch')->willReturnCallback(function (...$parameters) use ($matcher) {
+            ->method('dispatch')->willReturnCallback(function (...$parameters) use ($matcher, $xref) {
             if ($matcher->numberOfInvocations() === 1) {
-                $this->assertEquals(CustomItemEvents::ON_CUSTOM_ITEM_LINK_ENTITY_DISCOVERY, $parameters[0]);
+                $this->assertEquals(CustomItemEvents::ON_CUSTOM_ITEM_LINK_ENTITY_DISCOVERY, $parameters[1]);
                 $callback = function (CustomItemXrefEntityDiscoveryEvent $event) use ($xref) {
                     $this->assertEquals($this->customItem, $event->getCustomItem());
                     $this->assertEquals('contact', $event->getEntityType());
@@ -293,17 +297,18 @@ class CustomItemModelTest extends TestCase
 
                     return true;
                 };
-                $this->assertTrue($callback($parameters[1]));
+                $this->assertTrue($callback($parameters[0]));
             }
             if ($matcher->numberOfInvocations() === 2) {
-                $this->assertEquals(CustomItemEvents::ON_CUSTOM_ITEM_UNLINK_ENTITY, $parameters[0]);
+                $this->assertEquals(CustomItemEvents::ON_CUSTOM_ITEM_UNLINK_ENTITY, $parameters[1]);
                 $callback = function (CustomItemXrefEntityEvent $event) use ($xref) {
                     $this->assertEquals($xref, $event->getXref());
 
                     return true;
                 };
-                $this->assertTrue($callback($parameters[1]));
+                $this->assertTrue($callback($parameters[0]));
             }
+            return $parameters[0];
         });
 
         $this->assertEquals($xref, $this->customItemModel->unlinkEntity($this->customItem, 'contact', 123));

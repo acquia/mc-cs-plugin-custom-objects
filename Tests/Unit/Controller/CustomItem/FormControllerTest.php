@@ -531,7 +531,7 @@ class FormControllerTest extends ControllerTestCase
             ->method('buildEditRouteWithRedirectToContact')
             ->with(self::OBJECT_ID, self::ITEM_ID, static::CONTACT_ID);
 
-        $userMock = $this->createMock(User::class);
+        $userMock = $this->userHelper->getUser();
         $this->userHelper->expects($this->any())
             ->method('getUser')
             ->willReturn($userMock);
@@ -563,7 +563,7 @@ class FormControllerTest extends ControllerTestCase
             ->method('buildEditRoute')
             ->with(self::OBJECT_ID, self::ITEM_ID);
 
-        $userMock = $this->createMock(User::class);
+        $userMock = $this->userHelper->getUser();
         $this->userHelper->expects($this->any())
             ->method('getUser')
             ->willReturn($userMock);

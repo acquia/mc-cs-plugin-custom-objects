@@ -169,13 +169,14 @@ class CustomObjectModelTest extends TestCase
 
         $this->dispatcher->expects($matcher)->method('dispatch')->willReturnCallback(function (...$parameters) use ($matcher) {
             if ($matcher->numberOfInvocations() === 1) {
-                $this->assertEquals(CustomObjectEvents::ON_CUSTOM_OBJECT_PRE_SAVE, $parameters[0]);
-                $this->assertInstanceOf(CustomObjectEvent::class, $parameters[1]);
+                $this->assertEquals(CustomObjectEvents::ON_CUSTOM_OBJECT_PRE_SAVE, $parameters[1]);
+                $this->assertInstanceOf(CustomObjectEvent::class, $parameters[0]);
             }
             if ($matcher->numberOfInvocations() === 2) {
-                $this->assertEquals(CustomObjectEvents::ON_CUSTOM_OBJECT_POST_SAVE, $parameters[0]);
-                $this->assertInstanceOf(CustomObjectEvent::class, $parameters[1]);
+                $this->assertEquals(CustomObjectEvents::ON_CUSTOM_OBJECT_POST_SAVE, $parameters[1]);
+                $this->assertInstanceOf(CustomObjectEvent::class, $parameters[0]);
             }
+            return $parameters[0];
         });
         $this->entityManager->expects($this->once())->method('persist')->with($this->customObject);
         $this->entityManager->expects($this->once())->method('flush');
@@ -268,13 +269,14 @@ class CustomObjectModelTest extends TestCase
 
         $this->dispatcher->expects($matcher)->method('dispatch')->willReturnCallback(function (...$parameters) use ($matcher) {
             if ($matcher->numberOfInvocations() === 1) {
-                $this->assertEquals(CustomObjectEvents::ON_CUSTOM_OBJECT_PRE_SAVE, $parameters[0]);
-                $this->assertInstanceOf(CustomObjectEvent::class, $parameters[1]);
+                $this->assertEquals(CustomObjectEvents::ON_CUSTOM_OBJECT_PRE_SAVE, $parameters[1]);
+                $this->assertInstanceOf(CustomObjectEvent::class, $parameters[0]);
             }
             if ($matcher->numberOfInvocations() === 2) {
-                $this->assertEquals(CustomObjectEvents::ON_CUSTOM_OBJECT_POST_SAVE, $parameters[0]);
-                $this->assertInstanceOf(CustomObjectEvent::class, $parameters[1]);
+                $this->assertEquals(CustomObjectEvents::ON_CUSTOM_OBJECT_POST_SAVE, $parameters[1]);
+                $this->assertInstanceOf(CustomObjectEvent::class, $parameters[0]);
             }
+            return $parameters[0];
         });
         $this->entityManager->expects($this->once())->method('persist')->with($this->customObject);
         $this->entityManager->expects($this->once())->method('flush');
@@ -327,13 +329,14 @@ class CustomObjectModelTest extends TestCase
 
         $this->dispatcher->expects($matcher)->method('dispatch')->willReturnCallback(function (...$parameters) use ($matcher) {
             if ($matcher->numberOfInvocations() === 1) {
-                $this->assertEquals(CustomObjectEvents::ON_CUSTOM_OBJECT_PRE_SAVE, $parameters[0]);
-                $this->assertInstanceOf(CustomObjectEvent::class, $parameters[1]);
+                $this->assertEquals(CustomObjectEvents::ON_CUSTOM_OBJECT_PRE_SAVE, $parameters[1]);
+                $this->assertInstanceOf(CustomObjectEvent::class, $parameters[0]);
             }
             if ($matcher->numberOfInvocations() === 2) {
-                $this->assertEquals(CustomObjectEvents::ON_CUSTOM_OBJECT_POST_SAVE, $parameters[0]);
-                $this->assertInstanceOf(CustomObjectEvent::class, $parameters[1]);
+                $this->assertEquals(CustomObjectEvents::ON_CUSTOM_OBJECT_POST_SAVE, $parameters[1]);
+                $this->assertInstanceOf(CustomObjectEvent::class, $parameters[0]);
             }
+            return $parameters[0];
         });
         $this->entityManager->expects($this->once())->method('persist')->with($this->customObject);
         $this->entityManager->expects($this->once())->method('flush');
@@ -352,8 +355,8 @@ class CustomObjectModelTest extends TestCase
             ->willReturnCallback(
                 function (...$parameters) use ($matcher) {
                     if ($matcher->numberOfInvocations() === 1) {
-                        $this->assertEquals(CustomObjectEvents::ON_CUSTOM_OBJECT_PRE_DELETE, $parameters[0]);
-                        $this->assertInstanceOf(CustomObjectEvent::class, $parameters[1]);
+                        $this->assertEquals(CustomObjectEvents::ON_CUSTOM_OBJECT_PRE_DELETE, $parameters[1]);
+                        $this->assertInstanceOf(CustomObjectEvent::class, $parameters[0]);
                     }
                 }
             );

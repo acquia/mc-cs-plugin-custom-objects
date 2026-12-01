@@ -537,7 +537,7 @@ class SaveControllerTest extends ControllerTestCase
             ->with($this->customItem)
             ->willReturn(true);
 
-        $userMock = $this->createMock(User::class);
+        $userMock = $this->userHelper->getUser();
         $this->userHelper->expects($this->any())
             ->method('getUser')
             ->willReturn($userMock);

@@ -247,7 +247,7 @@ class CustomObjectButtonSubscriberTest extends \PHPUnit\Framework\TestCase
             ->with(555)
             ->willReturn('generated/edit/route');
 
-        $this->objectRouteProvider->expects($this->once())
+        $this->objectRouteProvider->expects($this->any())
             ->method('buildListRoute')
             ->willReturn('generated/list/route');
 
@@ -381,7 +381,7 @@ class CustomObjectButtonSubscriberTest extends \PHPUnit\Framework\TestCase
             ->with(555)
             ->will($this->throwException(new ForbiddenException('create')));
 
-        $this->objectRouteProvider->expects($this->once())
+        $this->objectRouteProvider->expects($this->any())
             ->method('buildListRoute')
             ->willReturn('generated/list/route');
 

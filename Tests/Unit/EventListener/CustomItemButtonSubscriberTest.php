@@ -245,7 +245,7 @@ class CustomItemButtonSubscriberTest extends TestCase
                         'data-cancel-callback'  => 'dismissConfirmation',
                     ],
                     'btnText'   => 'mautic.core.form.delete',
-                    'iconClass' => 'fa fa-fw fa-trash-o text-danger',
+                    'iconClass' => 'ri-delete-bin-line',
                     'priority'  => 0,
                 ], $parameters[0]);
             }
@@ -255,7 +255,7 @@ class CustomItemButtonSubscriberTest extends TestCase
                         'href' => 'generated/clone/route',
                     ],
                     'btnText'   => 'mautic.core.form.clone',
-                    'iconClass' => 'fa fa-copy',
+                    'iconClass' => 'ri-file-copy-line',
                     'priority'  => 300,
                 ], $parameters[0]);
             }
@@ -318,7 +318,7 @@ class CustomItemButtonSubscriberTest extends TestCase
                         'template'      => 'batchdelete',
                     ],
                     'btnText'   => 'mautic.core.form.delete',
-                    'iconClass' => 'fa fa-fw fa-trash-o text-danger',
+                    'iconClass' => 'ri-delete-bin-line',
                     'priority'  => 0,
                 ], $parameters[0]);
             }
@@ -464,7 +464,7 @@ class CustomItemButtonSubscriberTest extends TestCase
                         'data-cancel-callback'  => 'dismissConfirmation',
                     ],
                     'btnText'   => 'mautic.core.form.delete',
-                    'iconClass' => 'fa fa-fw fa-trash-o text-danger',
+                    'iconClass' => 'ri-delete-bin-line',
                     'priority'  => 0,
                 ], $parameters[0]);
             }
@@ -474,7 +474,7 @@ class CustomItemButtonSubscriberTest extends TestCase
                         'href' => 'generated/clone/route',
                     ],
                     'btnText'   => 'mautic.core.form.clone',
-                    'iconClass' => 'fa fa-copy',
+                    'iconClass' => 'ri-file-copy-line',
                     'priority'  => 300,
                 ], $parameters[0]);
             }

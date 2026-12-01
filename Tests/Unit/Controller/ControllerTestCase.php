@@ -65,7 +65,7 @@ class ControllerTestCase extends \PHPUnit\Framework\TestCase
         $security          = $this->createMock(CorePermissions::class);
         $translator        = $this->createMock(Translator::class);
         $this->router      = $this->createMock(RouterInterface::class);
-        $this->userHelper  = $this->createMock(UserHelper::class);
+        $this->userHelper  = $this->userHelper ?: $this->createMock(UserHelper::class);
 
         $this->container->method('get')->willReturnMap([
             ['request_stack', ContainerInterface::EXCEPTION_ON_INVALID_REFERENCE, $requestStack],

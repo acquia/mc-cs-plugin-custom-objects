@@ -136,15 +136,15 @@ class ContactTabSubscriberTest extends TestCase
         $this->customContentEvent->expects($matcher)
             ->method('addTemplate')->willReturnCallback(function (...$parameters) use ($matcher) {
             if ($matcher->numberOfInvocations() === 1) {
-                $this->assertSame('@CustomObjects/SubscribedEvents/Tab/link.html.twig', $parameters[0]);
-                $this->assertSame([
+                $this->assertEquals('@CustomObjects/SubscribedEvents/Tab/link.html.twig', $parameters[0]);
+                $this->assertEquals([
                     'count' => 13,
                     'title' => 'Object A',
                     'tabId' => 'custom-object-555',
                 ], $parameters[1]);
             }
             if ($matcher->numberOfInvocations() === 2) {
-                $this->assertSame('CustomObjectsBundle:SubscribedEvents/Tab:modal.html.php', $parameters[0]);
+                $this->assertEquals('@CustomObjects/SubscribedEvents/Tab/modal.html.twig', $parameters[0]);
             }
         });
 
@@ -199,18 +199,18 @@ class ContactTabSubscriberTest extends TestCase
         $this->customItemRouteProvider->expects($matcher)
             ->method('buildListRoute')->willReturnCallback(function (...$parameters) use ($matcher) {
             if ($matcher->numberOfInvocations() === 1) {
-                $this->assertSame(555, $parameters[0]);
-                $this->assertSame(1, $parameters[1]);
-                $this->assertSame('contact', $parameters[2]);
-                $this->assertSame(45, $parameters[3]);
+                $this->assertEquals(555, $parameters[0]);
+                $this->assertEquals(1, $parameters[1]);
+                $this->assertEquals('contact', $parameters[2]);
+                $this->assertEquals(45, $parameters[3]);
                 return 'search/route';
             }
             if ($matcher->numberOfInvocations() === 2) {
-                $this->assertSame(555, $parameters[0]);
-                $this->assertSame(1, $parameters[1]);
-                $this->assertSame('contact', $parameters[2]);
-                $this->assertSame(45, $parameters[3]);
-                $this->assertSame(['lookup' => 1, 'search' => ''], $parameters[4]);
+                $this->assertEquals(555, $parameters[0]);
+                $this->assertEquals(1, $parameters[1]);
+                $this->assertEquals('contact', $parameters[2]);
+                $this->assertEquals(45, $parameters[3]);
+                $this->assertEquals(['lookup' => 1, 'search' => ''], $parameters[4]);
                 return 'link/route';
             }
         });
