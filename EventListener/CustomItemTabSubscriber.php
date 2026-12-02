@@ -75,7 +75,7 @@ class CustomItemTabSubscriber implements EventSubscriberInterface
     {
         if ($event->checkContext('@CustomObjects/CustomItem/details.html.twig', 'tabs')) {
             $vars    = $event->getVars();
-            $objects = $this->customObjectModel->getMasterCustomObjects();
+            $objects = $this->getCustomObjects();
 
             /** @var CustomItem $item */
             $item = $vars['item'];
@@ -94,8 +94,6 @@ class CustomItemTabSubscriber implements EventSubscriberInterface
 
                 $event->addTemplate('@CustomObjects/SubscribedEvents/Tab/link.html.twig', $data);
             }
-
-            $event->addTemplate('@CustomObjects/SubscribedEvents/Tab/modal.html.twig');
         }
 
         if ($event->checkContext('@CustomObjects/CustomItem/details.html.twig', 'tabs.content')) {
@@ -125,11 +123,15 @@ class CustomItemTabSubscriber implements EventSubscriberInterface
                     'linkHeader'        => $this->translator->trans('custom.item.link.existing.modal.header.custom_object', ['%object%' => $object->getNameSingular()]),
                     'searchRoute'       => $this->customItemRouteProvider->buildListRoute($objectId, 1, $entityType, $itemId),
                     'newRoute'          => $this->customItemRouteProvider->buildNewRoute($objectId),
-                    'linkRoute'         => $this->customItemRouteProvider->buildListRoute($objectId, 1, $entityType, $itemId, ['lookup' => 1, 'search' => '']),
+                    'linkRoute'         => $this->customItemRouteProvider->buildListRoute($objectId, 1, $entityType, $itemId, ['lookup' => 1, 'search' => '', 'modal' => 1]),
                     'namespace'         => $sessionProvider->getNamespace(),
                 ];
 
                 $event->addTemplate('@CustomObjects/SubscribedEvents/Tab/content.html.twig', $data);
+            }
+
+            if ($objects) {
+                $event->addTemplate('@CustomObjects/SubscribedEvents/Tab/modal.html.twig');
             }
         }
     }

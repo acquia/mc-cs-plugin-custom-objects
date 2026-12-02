@@ -102,8 +102,6 @@ class ContactTabSubscriber implements EventSubscriberInterface
 
                 $event->addTemplate('@CustomObjects/SubscribedEvents/Tab/link.html.twig', $data);
             }
-
-            $event->addTemplate('@CustomObjects/SubscribedEvents/Tab/modal.html.twig');
         }
 
         if ($event->checkContext('@MauticLead/Lead/lead.html.twig', 'tabs.content')) {
@@ -129,11 +127,15 @@ class ContactTabSubscriber implements EventSubscriberInterface
                     'linkHeader'        => $this->translator->trans('custom.item.link.existing.modal.header.contact', ['%object%' => $object->getNameSingular()]),
                     'searchRoute'       => $this->customItemRouteProvider->buildListRoute($objectId, 1, $entityType, $contactId),
                     'newRoute'          => $this->customItemRouteProvider->buildNewRouteWithRedirectToContact($objectId, $contactId),
-                    'linkRoute'         => $this->customItemRouteProvider->buildListRoute($objectId, 1, $entityType, $contactId, ['lookup' => 1, 'search' => '']),
+                    'linkRoute'         => $this->customItemRouteProvider->buildListRoute($objectId, 1, $entityType, $contactId, ['lookup' => 1, 'search' => '', 'modal' => 1]),
                     'namespace'         => $sessionProvider->getNamespace(),
                 ];
 
                 $event->addTemplate('@CustomObjects/SubscribedEvents/Tab/content.html.twig', $data);
+            }
+
+            if ($objects) {
+                $event->addTemplate('@CustomObjects/SubscribedEvents/Tab/modal.html.twig');
             }
         }
     }

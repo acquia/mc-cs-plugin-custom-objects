@@ -131,22 +131,16 @@ class ContactTabSubscriberTest extends TestCase
         $this->customContentEvent->expects($this->once())
             ->method('getVars')
             ->willReturn(['lead' => $contact]);
-        $matcher = $this->exactly(2);
-
-        $this->customContentEvent->expects($matcher)
-            ->method('addTemplate')->willReturnCallback(function (...$parameters) use ($matcher) {
-            if ($matcher->numberOfInvocations() === 1) {
-                $this->assertEquals('@CustomObjects/SubscribedEvents/Tab/link.html.twig', $parameters[0]);
-                $this->assertEquals([
+        $this->customContentEvent->expects($this->once())
+            ->method('addTemplate')
+            ->with(
+                '@CustomObjects/SubscribedEvents/Tab/link.html.twig',
+                [
                     'count' => 13,
                     'title' => 'Object A',
                     'tabId' => 'custom-object-555',
-                ], $parameters[1]);
-            }
-            if ($matcher->numberOfInvocations() === 2) {
-                $this->assertEquals('@CustomObjects/SubscribedEvents/Tab/modal.html.twig', $parameters[0]);
-            }
-        });
+                ]
+            );
 
         $this->customObjectModel->expects($this->once())
             ->method('getMasterCustomObjects')
@@ -210,7 +204,7 @@ class ContactTabSubscriberTest extends TestCase
                 $this->assertEquals(1, $parameters[1]);
                 $this->assertEquals('contact', $parameters[2]);
                 $this->assertEquals(45, $parameters[3]);
-                $this->assertEquals(['lookup' => 1, 'search' => ''], $parameters[4]);
+                $this->assertEquals(['lookup' => 1, 'search' => '', 'modal' => 1], $parameters[4]);
                 return 'link/route';
             }
         });
@@ -224,11 +218,13 @@ class ContactTabSubscriberTest extends TestCase
             ->with(555, 'contact', 45)
             ->willReturn($sessionProvider);
 
-        $this->customContentEvent->expects($this->once())
-            ->method('addTemplate')
-            ->with(
-                '@CustomObjects/SubscribedEvents/Tab/content.html.twig',
-                [
+        $matcher = $this->exactly(2);
+
+        $this->customContentEvent->expects($matcher)
+            ->method('addTemplate')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertEquals('@CustomObjects/SubscribedEvents/Tab/content.html.twig', $parameters[0]);
+                $this->assertEquals([
                     'customObjectId'       => 555,
                     'currentEntityId'      => 45,
                     'currentEntityType'    => 'contact',
@@ -240,8 +236,12 @@ class ContactTabSubscriberTest extends TestCase
                     'linkHeader'           => 'translated modal header',
                     'linkRoute'            => 'link/route',
                     'namespace'            => 'Some namespace',
-                ]
-            );
+                ], $parameters[1]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertEquals('@CustomObjects/SubscribedEvents/Tab/modal.html.twig', $parameters[0]);
+            }
+        });
 
         $this->customObjectModel->expects($this->once())
             ->method('fetchAllPublishedEntities')
