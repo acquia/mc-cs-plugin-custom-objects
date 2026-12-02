@@ -88,6 +88,7 @@ class ListController extends CommonController
 
         $route     = $this->routeProvider->buildListRoute($objectId, $page, $filterEntityType ?: null, $filterEntityId ?: null, ['lookup' => $lookup ?: null]);
         $items     = $this->customItemModel->getTableData($tableConfig);
+        $itemCount = $this->customItemModel->getCountForTable($tableConfig);
         $namespace = $sessionProvider->getNamespace();
         $response  = [
             'viewParameters' => [
@@ -97,7 +98,7 @@ class ListController extends CommonController
                 'filterEntityType' => $filterEntityType,
                 'lookup'           => $lookup,
                 'items'            => $items,
-                'itemCount'        => $this->customItemModel->getCountForTable($tableConfig),
+                'itemCount'        => $itemCount,
                 'page'             => $page,
                 'limit'            => $limit,
                 'tmpl'             => $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index',
@@ -109,6 +110,7 @@ class ListController extends CommonController
             'passthroughVars' => [
                 'mauticContent' => 'customItem',
                 'route'         => $filterEntityType ? null : $route,
+                'count'         => $filterEntityId && !$lookup ? $itemCount : null,
             ],
         ];
 

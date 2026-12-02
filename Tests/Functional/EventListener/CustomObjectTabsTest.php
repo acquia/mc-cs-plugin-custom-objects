@@ -63,6 +63,38 @@ final class CustomObjectTabsTest extends MauticMysqlTestCase
         $this->assertTrue($this->hasNavTabsAncestor($tab));
     }
 
+    public function testTabListReturnsTheLinkedItemCountForTheBadge(): void
+    {
+        $masterObject  = $this->createCustomObject('Count master');
+        $relatedObject = $this->createCustomObject('Count related');
+
+        $masterItem = new CustomItem($masterObject);
+        $masterItem->setName('Master item');
+        $masterItem = self::getContainer()->get('mautic.custom.model.item')->save($masterItem);
+
+        $relatedItem = new CustomItem($relatedObject);
+        $relatedItem->setName('Related item');
+        $relatedItem = self::getContainer()->get('mautic.custom.model.item')->save($relatedItem);
+
+        self::getContainer()->get('mautic.custom.model.item')->linkEntity($relatedItem, 'customItem', (int) $masterItem->getId());
+
+        $this->client->xmlHttpRequest(
+            'GET',
+            '/s/custom/object/'.$relatedObject->getId().'/item?'.http_build_query([
+                'filterEntityType' => 'customItem',
+                'filterEntityId'   => $masterItem->getId(),
+                'tmpl'             => 'list',
+                'lookup'           => 0,
+            ])
+        );
+
+        $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+
+        $response = json_decode($this->client->getResponse()->getContent(), true);
+
+        $this->assertSame(1, $response['count'], 'The tab badge count must match the number of linked items.');
+    }
+
     private function createCustomObject(string $name): CustomObject
     {
         $customObject = new CustomObject();
