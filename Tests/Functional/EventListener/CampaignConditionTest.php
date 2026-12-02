@@ -18,14 +18,6 @@ class CampaignConditionTest extends MauticMysqlTestCase
 
     public function testConditionForm(): void
     {
-        $session = self::getContainer()->get('session');
-        // @phpstan-ignore-next-line Fixing "cannot serialize anonymous function in \Symfony\Component\HttpFoundation\Session\Storage\MockFileSessionStorage::save()
-        $session->__construct(new MockArraySessionStorage());
-
-        $sessionAuthenticationStrategy = self::getContainer()->get('security.authentication.session_strategy');
-        // @phpstan-ignore-next-line Prevent clearing CSRF token storage in \Symfony\Component\Security\Http\Session\SessionAuthenticationStrategy::onAuthentication()
-        $sessionAuthenticationStrategy->__construct(SessionAuthenticationStrategy::MIGRATE);
-
         $customObject = $this->createCustomObjectWithAllFields(self::getContainer(), 'Campaign test object');
         $crawler      = $this->client->request(
             Request::METHOD_GET,
@@ -55,7 +47,7 @@ class CampaignConditionTest extends MauticMysqlTestCase
         $form       = $saveButton->form();
         $form['campaignevent[properties][value]']->setValue('unicorn');
         $form['campaignevent[properties][operator]']->setValue('=');
-        $form['campaignevent[properties][field]']->setValue($textField->getId());
+        $form['campaignevent[properties][field]']->setValue((string) $textField->getId());
 
         $this->client->request($form->getMethod(), $form->getUri(), $form->getPhpValues(), $form->getPhpFiles(), $this->createAjaxHeaders());
         Assert::assertTrue($this->client->getResponse()->isOk(), $this->client->getResponse()->getContent());

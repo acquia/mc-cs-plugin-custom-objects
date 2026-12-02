@@ -23,11 +23,11 @@ class DynamicContentSubscriberTest extends MauticMysqlTestCase
 
     protected function setUp(): void
     {
+        parent::setUp();
+
         if (!$this->isCloudProject()) {
             $this->markTestSkipped('DWCs are not supported in emails in Mautic 4.4');
         }
-
-        parent::setUp();
     }
 
     /**

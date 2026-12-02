@@ -352,7 +352,13 @@ class CustomItem extends FormEntity implements UniqueEntityInterface, UpsertInte
             $this->customFieldValues = new ArrayCollection();
         }
 
-        $this->customFieldValues->set($customFieldValue->getCustomField()->getId(), $customFieldValue);
+        $customField = $customFieldValue->getCustomField();
+
+        if (null === $customField || null === $customField->getId()) {
+            return;
+        }
+
+        $this->customFieldValues->set($customField->getId(), $customFieldValue);
     }
 
     /**

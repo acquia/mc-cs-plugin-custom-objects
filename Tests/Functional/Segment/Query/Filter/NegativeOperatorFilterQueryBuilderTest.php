@@ -25,16 +25,16 @@ class NegativeOperatorFilterQueryBuilderTest extends MauticMysqlTestCase
 
     protected function setUp(): void
     {
-        $mergeFilterEnabled = ' with data set "Merge filter enabled"' === $this->getDataSetAsString(false);
-
-        if ($mergeFilterEnabled && !method_exists(ContactSegmentFilterCrate::class, 'getMergedProperty')) {
-            $this->markTestSkipped();
-        }
+        $mergeFilterEnabled = str_contains($this->dataName(), 'Merge filter enabled');
 
         $this->configParams['custom_object_merge_filter']                         = $mergeFilterEnabled;
         $this->configParams['custom_object_item_value_to_contact_relation_limit'] = $mergeFilterEnabled ? 0 : 3;
 
         parent::setUp();
+
+        if ($mergeFilterEnabled && !method_exists(ContactSegmentFilterCrate::class, 'getMergedProperty')) {
+            $this->markTestSkipped();
+        }
 
         $this->customItemModel = self::getContainer()->get('mautic.custom.model.item');
         $this->createCustomObjectWithCustomField();

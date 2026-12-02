@@ -18,11 +18,11 @@ abstract class AbstractApiPlatformFunctionalTest extends MauticMysqlTestCase
 
     protected function setUp(): void
     {
+        parent::setUp();
+
         if (!interface_exists('ApiPlatform\\Core\\Api\\IriConverterInterface')) {
             $this->markTestSkipped('ApiPlatform is not installed');
         }
-
-        parent::setUp();
     }
 
     protected function getUser(): ?User
