@@ -67,7 +67,16 @@ jobs:
           COMPOSER_ALLOW_SUPERUSER=1 composer install --no-scripts --no-interaction
 
       - name: Configure Mautic
-        run: cp .github/ci-files/local.php app/config/local.php
+        run: |
+          cp .github/ci-files/local.php config/local.php
+          cp .github/ci-files/local.php app/config/local.php
+
+      - name: Install Node dependencies and build assets
+        run: |
+          npm ci --prefer-offline --no-audit --no-fund
+          php bin/console sass:build
+          php bin/console mautic:assets:generate
+          php bin/console assets:install --symlink --relative ./
 
       - name: Install Mautic
         env:
@@ -83,6 +92,11 @@ jobs:
         env:
           DB_PORT: ${{ job.services.database.ports[3306] }}
         run: php bin/phpunit -d memory_limit=2G --configuration ${{ env.PLUGIN_DIR }}/phpunit.xml --testsuite=unit
+
+      - name: Run functional tests
+        env:
+          DB_PORT: ${{ job.services.database.ports[3306] }}
+        run: php bin/phpunit -d memory_limit=2G --configuration ${{ env.PLUGIN_DIR }}/phpunit.xml --testsuite=functional
 
       - name: Upload logs as artifacts
         if: always()
