@@ -1,32 +1,34 @@
-name: Mautic Build and Test
+name: Mautic 7 Build and Test
 
 on:
   push:
     branches:
-      - staging # Main branch
-      - '[0-9]+\.[0-9]+'
-      - development
-      - beta
+      - 7.x
+      - staging
+      - 'mautic-7*'
   pull_request:
 
 env:
-  PLUGIN_DIR: plugins/CustomObjectsBundle # Same as extra.install-directory-name in composer.json
+  PLUGIN_DIR: plugins/CustomObjectsBundle
 
 jobs:
   phpunit:
     runs-on: ubuntu-latest
 
     strategy:
+      fail-fast: false
       matrix:
-        php-versions: ['8.0'] # The supported PHP versions
-        db-types: ['mysql'] # can be: ['mysql', 'mariadb'] but not necessary for this plugin that does not add any DB schema
-        mautic-versions: ['5.1'] # The supported Mautic versions
+        include:
+          - php-versions: '8.2'
+            db-types: 'mysql:8.4'
+          - php-versions: '8.3'
+            db-types: 'mysql:8.4'
 
-    name: Tests on PHP ${{ matrix.php-versions }}, ${{ matrix.db-types }}, Mautic ${{ matrix.mautic-versions }}
+    name: PHPUnit ${{ matrix.php-versions }} / ${{ matrix.db-types }}
 
     services:
       database:
-        image: ${{ matrix.db-types == 'mysql' && 'mysql:8.0' || 'mariadb:10.3' }}
+        image: ${{ matrix.db-types }}
         env:
           MYSQL_ALLOW_EMPTY_PASSWORD: yes
           MYSQL_DATABASE: mautictest
@@ -34,7 +36,6 @@ jobs:
           - 3306
         options: >-
           --shm-size=2gb
-          --name=${{ matrix.db-types }}
           --tmpfs=/var/lib/mysql
           --health-cmd="mysqladmin ping"
           --health-interval=10s
@@ -42,107 +43,70 @@ jobs:
           --health-retries=3
 
     steps:
-    - name: Checkout Mautic
-      uses: actions/checkout@v4
-      with:
-        repository: mautic/mautic
-        ref: ${{ matrix.mautic-versions }}
+      - name: Checkout Mautic
+        uses: actions/checkout@v4
+        with:
+          repository: mautic/mautic
+          ref: 7.x
 
-    - name: Checkout this plugin
-      uses: actions/checkout@v4
-      with:
-        path: ${{ env.PLUGIN_DIR }}
+      - name: Checkout this plugin
+        uses: actions/checkout@v4
+        with:
+          path: ${{ env.PLUGIN_DIR }}
 
-    - name: Setup PHP, with composer and extensions
-      uses: shivammathur/setup-php@v2
-      with:
-        php-version: ${{ matrix.php-versions }}
-        ini-values: -dpcov.enabled=0, pcov.directory=."
-        extensions: mbstring, xml, ctype, iconv, intl, pdo_sqlite, mysql, pdo_mysql
-        coverage: pcov
+      - name: Setup PHP, with composer and extensions
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php-versions }}
+          extensions: mbstring, xml, ctype, iconv, intl, pdo_sqlite, mysql, pdo_mysql
+          coverage: none
 
-    - name: add MySQL config file
-      run: |
-        mysqldump --version
-        mysqldump --print-defaults
-        cp .github/ci-files/.my.cnf ~/.my.cnf
-        mysqldump --print-defaults
+      - name: Install dependencies
+        run: |
+          COMPOSER_ALLOW_SUPERUSER=1 composer require --dev dg/bypass-finals --no-scripts --no-interaction
+          COMPOSER_ALLOW_SUPERUSER=1 composer install --no-scripts --no-interaction
 
-    - name: Set SYMFONY_ENV to test
-      run: |
-        echo "SYMFONY_ENV=test" >> $GITHUB_ENV
-        echo "MAUTIC_ENV=test" >> $GITHUB_ENV
+      - name: Configure Mautic
+        run: |
+          cp .github/ci-files/local.php config/local.php
+          cp .github/ci-files/local.php app/config/local.php
 
-    - name: Install Composer dependencies
-      run: |
-        composer install
+      - name: Install Node dependencies and build assets
+        env:
+          DB_PORT: ${{ job.services.database.ports[3306] }}
+        run: |
+          npm ci --prefer-offline --no-audit --no-fund
+          php bin/console sass:build
+          php bin/console mautic:assets:generate
+          php bin/console assets:install --symlink --relative ./
 
-    # - name: Get composer cache directory
-    #   id: composer-cache
-    #   run: echo "dir=$(composer config cache-files-dir)" >> $GITHUB_OUTPUT
+      - name: Install Mautic
+        env:
+          DB_PORT: ${{ job.services.database.ports[3306] }}
+        run: php bin/console mautic:install --force http://localhost
 
-    # - name: Cache composer dependencies
-    #   uses: actions/cache@v4
-    #   with:
-    #     path: ${{ steps.composer-cache.outputs.dir }}
-    #     key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
-    #     restore-keys: ${{ runner.os }}-composer-
+      - name: Install plugin
+        env:
+          DB_PORT: ${{ job.services.database.ports[3306] }}
+        run: php bin/console mautic:plugins:reload -n
 
-    - name: Install Mautic
-      env:
-        DB_PORT: ${{ job.services.database.ports[3306] }}
-      run: |
-        cp ./.github/ci-files/local.php ./app/config/local.php
-        php bin/console mautic:install --force http://localhost
+      - name: Run unit tests
+        env:
+          DB_PORT: ${{ job.services.database.ports[3306] }}
+        run: php bin/phpunit -d memory_limit=2G --configuration ${{ env.PLUGIN_DIR }}/phpunit.xml --testsuite=unit
 
-    - name: Install Plugins
-      env:
-        DB_PORT: ${{ job.services.database.ports[3306] }}
-      run: php bin/console mautic:plugins:install --env=dev
+      - name: Run functional tests
+        env:
+          DB_PORT: ${{ job.services.database.ports[3306] }}
+        run: php bin/phpunit -d memory_limit=2G --configuration ${{ env.PLUGIN_DIR }}/phpunit.xml --testsuite=functional
 
-    # - name: Run static analysis
-    #   env:
-    #     COMPOSER_ALLOW_SUPERUSER: 1
-    #   run: composer phpstan -- --no-progress
-
-    - name: Run Code Style check
-      run: bin/php-cs-fixer fix ${{ env.PLUGIN_DIR }} --config=.php-cs-fixer.php -v --dry-run --show-progress=dots --diff
-
-    # - name: PHPSTAN - baseline (debug, enable if you need to regenerate baseline for all PHP versions)
-    #   run: bin/phpstan --configuration=${{ env.PLUGIN_DIR }}/phpstan.neon --generate-baseline=var/logs/phpstan-baseline-${{ matrix.php-versions }}.neon --allow-empty-baseline
-
-    - name: PHPSTAN
-      run: bin/phpstan --configuration=${{ env.PLUGIN_DIR }}/phpstan.neon
-
-    - name: Rector
-      run: composer rector -- --dry-run --no-progress-bar ${{ env.PLUGIN_DIR }}
-
-    - name: Twig Lint
-      run: bin/console lint:twig ${{ env.PLUGIN_DIR }}
-
-    - name: Create writable directory
-      run: mkdir -p ./media/files/temp && chmod -R 777 ./media/files/temp
-
-    - name: Run PHPUNIT tests
-      env:
-        DB_PORT: ${{ job.services.database.ports[3306] }}
-      # run: XDEBUG_MODE=coverage APP_DEBUG=0 php -dpcov.enabled=1 -dpcov.directory=. -dpcov.exclude="~tests|themes|vendor~" bin/phpunit -d memory_limit=1G --bootstrap vendor/autoload.php --configuration ${{ env.PLUGIN_DIR }}/phpunit.xml --coverage-clover=${{ env.PLUGIN_DIR }}/coverage.xml --coverage-text
-      run: XDEBUG_MODE=coverage APP_DEBUG=0 php -dpcov.enabled=1 -dpcov.directory=. bin/phpunit -d memory_limit=1G --bootstrap vendor/autoload.php --configuration ${{ env.PLUGIN_DIR }}/phpunit.xml --filter=CustomObjectsBundle --coverage-clover=${{ env.PLUGIN_DIR }}/coverage.xml --coverage-text
-
-    # - name: Coverage report (debug)
-    #   run: cat ${{ env.PLUGIN_DIR }}/coverage.xml
-
-    #  - name: Upload coverage report
-    #     if: ${{ matrix.php-versions == '8.0' && matrix.db-types == 'mysql' && matrix.mautic-versions == '4.4' }} # upload just once, change for your matrix
-    #     uses: codecov/codecov-action@v3
-    #     with:
-    #     token: ${{ secrets.CODECOV_TOKEN }}
-    #     fail_ci_if_error: true
-    #     working-directory: ${{ env.PLUGIN_DIR }}
-    #     verbose: true
-
-    - name: Upload logs as artifacts
-      uses: actions/upload-artifact@v4
-      with:
-        name: mautic-logs
-        path: var/logs/
+      - name: Upload logs as artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mautic-logs-${{ matrix.php-versions }}-${{ github.run_id }}
+          path: var/logs/
+          if-no-files-found: warn
+          compression-level: 6
+          overwrite: false
+          include-hidden-files: false

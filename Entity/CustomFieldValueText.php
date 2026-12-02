@@ -4,15 +4,21 @@ declare(strict_types=1);
 
 namespace MauticPlugin\CustomObjectsBundle\Entity;
 
-use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 
 class CustomFieldValueText extends AbstractCustomFieldValue
 {
-    public function __construct(CustomField $customField, CustomItem $customItem, private ?string $value = null)
+    /**
+     * @var string|null
+     */
+    private $value;
+
+    public function __construct(CustomField $customField, CustomItem $customItem, ?string $value = null)
     {
         parent::__construct($customField, $customItem);
+
+        $this->value = $value;
     }
 
     /**
@@ -23,7 +29,7 @@ class CustomFieldValueText extends AbstractCustomFieldValue
     {
         $builder = new ClassMetadataBuilder($metadata);
         $builder->setTable('custom_field_value_text')
-            ->addNullableField('value', Types::TEXT)
+            ->addNullableField('value', 'text')
             ->addFulltextIndex(['value'], 'value_fulltext');
 
         parent::addReferenceColumns($builder);

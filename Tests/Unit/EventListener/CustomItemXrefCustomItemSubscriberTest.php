@@ -322,13 +322,21 @@ class CustomItemXrefCustomItemSubscriberTest extends TestCase
         $this->queryBuilder->expects($this->once())
             ->method('andWhere')
             ->with('cixci.customItemHigher = :customItemHigher');
+        $matcher = $this->exactly(2);
 
-        $this->queryBuilder->expects($this->exactly(2))
-            ->method('setParameter')
-            ->withConsecutive(
-                ['customItemLower', self::ITEM_A_ID, null],
-                ['customItemHigher', self::ITEM_B_ID, null]
-            );
+        $this->queryBuilder->expects($matcher)
+            ->method('setParameter')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame('customItemLower', $parameters[0]);
+                $this->assertSame(self::ITEM_A_ID, $parameters[1]);
+                $this->assertSame(null, $parameters[2]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame('customItemHigher', $parameters[0]);
+                $this->assertSame(self::ITEM_B_ID, $parameters[1]);
+                $this->assertSame(null, $parameters[2]);
+            }
+        });
 
         $this->queryBuilder->expects($this->once())
             ->method('getQuery')

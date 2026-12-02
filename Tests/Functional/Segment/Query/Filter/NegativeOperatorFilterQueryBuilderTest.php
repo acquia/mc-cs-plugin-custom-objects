@@ -25,18 +25,18 @@ class NegativeOperatorFilterQueryBuilderTest extends MauticMysqlTestCase
 
     protected function setUp(): void
     {
-        $mergeFilterEnabled = ' with data set "Merge filter enabled"' === $this->getDataSetAsString(false);
-
-        if ($mergeFilterEnabled && !method_exists(ContactSegmentFilterCrate::class, 'getMergedProperty')) {
-            $this->markTestSkipped();
-        }
+        $mergeFilterEnabled = str_contains($this->dataName(), 'Merge filter enabled');
 
         $this->configParams['custom_object_merge_filter']                         = $mergeFilterEnabled;
         $this->configParams['custom_object_item_value_to_contact_relation_limit'] = $mergeFilterEnabled ? 0 : 3;
 
         parent::setUp();
 
-        $this->customItemModel = self::$container->get('mautic.custom.model.item');
+        if ($mergeFilterEnabled && !method_exists(ContactSegmentFilterCrate::class, 'getMergedProperty')) {
+            $this->markTestSkipped();
+        }
+
+        $this->customItemModel = self::getContainer()->get('mautic.custom.model.item');
         $this->createCustomObjectWithCustomField();
         $this->em->flush();
     }
@@ -44,7 +44,7 @@ class NegativeOperatorFilterQueryBuilderTest extends MauticMysqlTestCase
     /**
      * @return iterable<string, bool[]>
      */
-    public function dataUseMergeFilter(): iterable
+    public static function dataUseMergeFilter(): iterable
     {
         yield 'Merge filter enabled' => [true];
         yield 'Merge filter disabled' => [false];

@@ -4,21 +4,16 @@ declare(strict_types=1);
 
 namespace MauticPlugin\CustomObjectsBundle\Tests\Unit\Model;
 
+use DateTime;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Result;
 use Doctrine\DBAL\Query\QueryBuilder as DBALQueryBuilder;
 use Doctrine\ORM\AbstractQuery;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\QueryBuilder;
-use Mautic\CoreBundle\Helper\CoreParametersHelper;
-use Mautic\CoreBundle\Helper\UserHelper;
-use Mautic\CoreBundle\Security\Permissions\CorePermissions;
-use Mautic\CoreBundle\Translation\Translator;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomItem;
 use MauticPlugin\CustomObjectsBundle\Model\CustomItemXrefContactModel;
-use PHPUnit\Framework\MockObject\MockObject;
-use Psr\Log\LoggerInterface;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Mautic\CoreBundle\Translation\Translator;
 
 class CustomItemXrefContactModelTest extends \PHPUnit\Framework\TestCase
 {
@@ -26,44 +21,11 @@ class CustomItemXrefContactModelTest extends \PHPUnit\Framework\TestCase
 
     private $entityManager;
 
-    /**
-     * @var MockObject|CorePermissions
-     */
-    private $security;
-
-    /**
-     * @var MockObject|EventDispatcherInterface
-     */
-    private $dispatcher;
-
-    /**
-     * @var MockObject|UrlGeneratorInterface
-     */
-    private $router;
-
-    /**
-     * @var MockObject|Translator
-     */
-    private $translator;
-
-    /**
-     * @var MockObject|UserHelper
-     */
-    private $userHelper;
-
-    /**
-     * @var MockObject|LoggerInterface
-     */
-    private $logger;
-
-    /**
-     * @var MockObject|CoreParametersHelper
-     */
-    private $coreParametersHelper;
-
     private $queryBuilder;
 
     private $query;
+
+    private $translator;
 
     /**
      * @var CustomItemXrefContactModel
@@ -79,21 +41,9 @@ class CustomItemXrefContactModelTest extends \PHPUnit\Framework\TestCase
         $this->queryBuilder                 = $this->createMock(QueryBuilder::class);
         $this->query                        = $this->createMock(AbstractQuery::class);
         $this->translator                   = $this->createMock(Translator::class);
-        $this->security                     = $this->createMock(CorePermissions::class);
-        $this->dispatcher                   = $this->createMock(EventDispatcherInterface::class);
-        $this->router                       = $this->createMock(UrlGeneratorInterface::class);
-        $this->userHelper                   = $this->createMock(UserHelper::class);
-        $this->logger                       = $this->createMock(LoggerInterface::class);
-        $this->coreParametersHelper         = $this->createMock(CoreParametersHelper::class);
         $this->customItemXrefContactModel   = new CustomItemXrefContactModel(
             $this->entityManager,
-            $this->security,
-            $this->dispatcher,
-            $this->router,
-            $this->translator,
-            $this->userHelper,
-            $this->logger,
-            $this->coreParametersHelper,
+            $this->translator
         );
 
         $this->entityManager->method('createQueryBuilder')->willReturn($this->queryBuilder);
@@ -102,10 +52,13 @@ class CustomItemXrefContactModelTest extends \PHPUnit\Framework\TestCase
 
     public function testGetLinksLineChartData(): void
     {
-        $from         = new \DateTime('2019-03-02 12:30:00');
-        $to           = new \DateTime('2019-04-02 12:30:00');
+        defined('MAUTIC_TABLE_PREFIX') || define('MAUTIC_TABLE_PREFIX', '');
+
+        $from         = new DateTime('2019-03-02 12:30:00');
+        $to           = new DateTime('2019-04-02 12:30:00');
         $connection   = $this->createMock(Connection::class);
         $queryBuilder = $this->createMock(DBALQueryBuilder::class);
+        $statement    = $this->createMock(Result::class);
 
         $this->entityManager->expects($this->once())
             ->method('getConnection')
@@ -114,6 +67,14 @@ class CustomItemXrefContactModelTest extends \PHPUnit\Framework\TestCase
         $connection->expects($this->once())
             ->method('createQueryBuilder')
             ->willReturn($queryBuilder);
+
+        $queryBuilder->expects($this->once())
+            ->method('executeQuery')
+            ->willReturn($statement);
+
+        $statement->expects($this->once())
+            ->method('fetchAllAssociative')
+            ->willReturn([]);
 
         $chartData = $this->customItemXrefContactModel->getLinksLineChartData(
             $from,

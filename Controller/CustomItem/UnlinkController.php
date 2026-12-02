@@ -11,41 +11,43 @@ use MauticPlugin\CustomObjectsBundle\Exception\NotFoundException;
 use MauticPlugin\CustomObjectsBundle\Model\CustomItemModel;
 use MauticPlugin\CustomObjectsBundle\Provider\CustomItemPermissionProvider;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use UnexpectedValueException;
 
 class UnlinkController extends JsonController
 {
-    public function saveAction(
-        CustomItemModel $customItemModel,
-        CustomItemPermissionProvider $permissionProvider,
-        FlashBag $flashBag,
-        int $itemId,
-        string $entityType,
-        int $entityId
-    ): JsonResponse {
-        try {
-            $customItem = $customItemModel->fetchEntity($itemId);
+    public function __construct(
+        private CustomItemModel $customItemModel,
+        private CustomItemPermissionProvider $permissionProvider,
+        private FlashBag $flashBag
+    ) {
+    }
 
-            $permissionProvider->canEdit($customItem);
+    public function saveAction(int $itemId, string $entityType, int $entityId): JsonResponse
+    {
+        try {
+            $customItem = $this->customItemModel->fetchEntity($itemId);
+
+            $this->permissionProvider->canEdit($customItem);
 
             if ($customItem->getCustomObject()->getRelationshipObject()) {
                 try {
                     $childCustomItem = $customItem->findChildCustomItem();
-                } catch (NotFoundException) {
+                } catch (NotFoundException $e) {
                 }
 
                 if (isset($childCustomItem)) {
-                    $customItemModel->delete($childCustomItem);
+                    $this->customItemModel->delete($childCustomItem);
                 }
             }
 
-            $customItemModel->unlinkEntity($customItem, $entityType, $entityId);
+            $this->customItemModel->unlinkEntity($customItem, $entityType, $entityId);
 
-            $flashBag->add(
+            $this->flashBag->add(
                 'custom.item.unlinked',
                 ['%itemId%' => $customItem->getId(), '%itemName%' => $customItem->getName(), '%entityType%' => $entityType, '%entityId%' => $entityId]
             );
-        } catch (ForbiddenException|NotFoundException|\UnexpectedValueException $e) {
-            $flashBag->add($e->getMessage(), [], FlashBag::LEVEL_ERROR);
+        } catch (ForbiddenException|NotFoundException|UnexpectedValueException $e) {
+            $this->flashBag->add($e->getMessage(), [], FlashBag::LEVEL_ERROR);
         }
 
         return $this->renderJson();

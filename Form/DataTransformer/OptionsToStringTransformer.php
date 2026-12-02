@@ -15,12 +15,24 @@ use Symfony\Component\Form\DataTransformerInterface;
 class OptionsToStringTransformer implements DataTransformerInterface
 {
     /**
-     * @var mixed[]
+     * @var SerializerInterface
      */
-    private array $customFieldCache = [];
+    private $serializer;
 
-    public function __construct(private SerializerInterface $serializer, private CustomFieldModel $customFieldModel)
+    /**
+     * @var CustomFieldModel
+     */
+    private $customFieldModel;
+
+    /**
+     * @var CustomField[];
+     */
+    private $customFieldCache = [];
+
+    public function __construct(SerializerInterface $serializer, CustomFieldModel $customFieldModel)
     {
+        $this->serializer       = $serializer;
+        $this->customFieldModel = $customFieldModel;
     }
 
     /**
@@ -36,7 +48,7 @@ class OptionsToStringTransformer implements DataTransformerInterface
         }
 
         return $this->serializer->serialize(
-            $options->map(function (CustomFieldOption $option): array {
+            $options->map(function (CustomFieldOption $option) {
                 return $option->__toArray();
             })->toArray(),
             'json'

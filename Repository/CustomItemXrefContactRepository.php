@@ -4,14 +4,22 @@ declare(strict_types=1);
 
 namespace MauticPlugin\CustomObjectsBundle\Repository;
 
+use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\LeadBundle\Entity\Lead;
 use MauticPlugin\CustomObjectsBundle\DTO\TableConfig;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomItem;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomItemXrefContact;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomObject;
-
-class CustomItemXrefContactRepository extends CustomCommonRepository
+use Doctrine\Persistence\ManagerRegistry;
+/**
+ * @extends CommonRepository<CustomItemXrefContact>
+ */
+class CustomItemXrefContactRepository extends CommonRepository
 {
+    public function __construct(ManagerRegistry $registry)
+    {
+        parent::__construct($registry, CustomItemXrefContact::class);
+    }
     /**
      * @return int[]
      */

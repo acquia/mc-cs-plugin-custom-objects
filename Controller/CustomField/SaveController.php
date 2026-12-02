@@ -17,11 +17,19 @@ use MauticPlugin\CustomObjectsBundle\Model\CustomFieldModel;
 use MauticPlugin\CustomObjectsBundle\Model\CustomObjectModel;
 use MauticPlugin\CustomObjectsBundle\Provider\CustomFieldPermissionProvider;
 use MauticPlugin\CustomObjectsBundle\Provider\CustomFieldRouteProvider;
-use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-
+use Doctrine\Persistence\ManagerRegistry;
+use Mautic\CoreBundle\Factory\ModelFactory;
+use Mautic\CoreBundle\Helper\UserHelper;
+use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use Mautic\CoreBundle\Service\FlashBag;
+use Mautic\CoreBundle\Translation\Translator;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Mautic\CoreBundle\Security\Permissions\CorePermissions;
+use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\Form\FormFactoryInterface;
 /**
  * This controller is not used for saving to database, it is used only to generate forms and data validation.
  * Persisting is handled in:.
@@ -30,21 +38,34 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class SaveController extends CommonController
 {
+
+    public function __construct(
+        private FormFactoryInterface $formFactory,
+        ManagerRegistry $doctrine,
+        ModelFactory $modelFactory,
+        UserHelper $userHelper,
+        CoreParametersHelper $coreParametersHelper,
+        EventDispatcherInterface $dispatcher,
+        Translator $translator,
+        FlashBag $flashBag,
+        RequestStack $requestStack,
+        CorePermissions $security,
+        private CustomFieldRouteProvider $fieldRouteProvider,
+        private CustomFieldFactory $customFieldFactory,
+        private CustomObjectModel $customObjectModel,
+        private CustomFieldModel $customFieldModel,
+        private CustomFieldPermissionProvider $permissionProvider,
+    ) {
+        parent::__construct($doctrine, $modelFactory, $userHelper, $coreParametersHelper, $dispatcher, $translator, $flashBag, $requestStack, $security);
+    }
+
     /**
      * Not save but validate Custom Field data and return proper response. Check class description.
      *
      * @return Response|JsonResponse
      */
-    public function saveAction(
-        FormFactoryInterface $formFactory,
-        CustomFieldModel $customFieldModel,
-        CustomFieldFactory $customFieldFactory,
-        CustomFieldPermissionProvider $permissionProvider,
-        CustomFieldRouteProvider $fieldRouteProvider,
-        CustomObjectModel $customObjectModel
-    ) {
-        $request    = $this->getCurrentRequest();
-
+    public function saveAction(Request $request)
+    {
         $objectId   = (int) $request->get('objectId');
         $fieldId    = (int) $request->query->get('fieldId');
         $fieldType  = $request->get('fieldType');
@@ -52,18 +73,18 @@ class SaveController extends CommonController
         $panelCount = is_numeric($request->get('panelCount')) ? (int) $request->get('panelCount') : null;
 
         if ($objectId) {
-            $customObject = $customObjectModel->fetchEntity($objectId);
+            $customObject = $this->customObjectModel->fetchEntity($objectId);
         } else {
             $customObject = new CustomObject();
         }
 
         try {
             if ($fieldId) {
-                $customField = $customFieldModel->fetchEntity($fieldId);
-                $permissionProvider->canEdit($customField);
+                $customField = $this->customFieldModel->fetchEntity($fieldId);
+                $this->permissionProvider->canEdit($customField);
             } else {
-                $permissionProvider->canCreate();
-                $customField = $customFieldFactory->create($fieldType, $customObject);
+                $this->permissionProvider->canCreate();
+                $customField = $this->customFieldFactory->create($fieldType, $customObject);
             }
         } catch (NotFoundException $e) {
             return $this->notFound($e->getMessage());
@@ -73,17 +94,17 @@ class SaveController extends CommonController
 
         $this->recreateOptionsFromPost($request->get('custom_field'), $customField);
 
-        $action = $fieldRouteProvider->buildSaveRoute($fieldType, $fieldId, $customObject->getId(), $panelCount, $panelId);
-        $form   = $formFactory->create(CustomFieldType::class, $customField, ['action' => $action]);
+        $action = $this->fieldRouteProvider->buildSaveRoute($fieldType, $fieldId, $customObject->getId(), $panelCount, $panelId);
+        $form   = $this->formFactory->create(CustomFieldType::class, $customField, ['action' => $action]);
 
         $form->handleRequest($request);
 
         if ($form->isValid()) {
             // Render Custom Field form RAT for Custom Object form.
-            return $this->buildSuccessForm($customObject, $form->getData(), $request, $customFieldModel, $formFactory);
+            return $this->buildSuccessForm($customObject, $form->getData(), $request);
         }
 
-        $route = $fieldId ? $fieldRouteProvider->buildFormRoute($fieldId) : '';
+        $route = $fieldId ? $this->fieldRouteProvider->buildFormRoute($fieldId) : '';
 
         // Render Custom Field form for modal.
         return $this->delegateView(
@@ -106,13 +127,8 @@ class SaveController extends CommonController
     /**
      * Here is CO form panel part build and injected in the frontend as part of existing CO form.
      */
-    private function buildSuccessForm(
-        CustomObject $customObject,
-        CustomField $customField,
-        Request $request,
-        CustomFieldModel $customFieldModel,
-        FormFactoryInterface $formFactory
-    ): JsonResponse {
+    private function buildSuccessForm(CustomObject $customObject, CustomField $customField, Request $request): JsonResponse
+    {
         $panelId = is_numeric($request->get('panelId')) ? (int) $request->get('panelId') : null; // Is edit of existing panel in view
 
         if (null === $panelId) {
@@ -131,12 +147,12 @@ class SaveController extends CommonController
             $option->setCustomField($customField);
         }
 
-        $customFieldModel->setAlias($customField);
+        $this->customFieldModel->setAlias($customField);
 
         $customFields = new ArrayCollection([$customField]);
         $customObject->setCustomFields($customFields);
 
-        $form = $formFactory->create(
+        $form = $this->formFactory->create(
             CustomObjectType::class,
             $customObject
         );
@@ -176,7 +192,7 @@ class SaveController extends CommonController
      *
      * @see \Symfony\Component\Form\Exception\TransformationFailedException
      *
-     * @param mixed[] $customFieldPost
+     * @param array<string, mixed> $customFieldPost
      */
     private function recreateOptionsFromPost(array $customFieldPost, CustomField $customField): void
     {

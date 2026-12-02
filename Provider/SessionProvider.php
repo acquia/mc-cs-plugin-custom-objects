@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace MauticPlugin\CustomObjectsBundle\Provider;
 
-use Symfony\Component\HttpFoundation\Session\Session;
+use Symfony\Component\HttpFoundation\RequestStack;
 
 class SessionProvider
 {
@@ -33,8 +33,26 @@ class SessionProvider
      */
     private const KEY_FILTER = 'filter';
 
-    public function __construct(private Session $session, private string $namespace, private int $defaultPageLimit)
+    /**
+     * @var RequestStack
+     */
+    private $requestStack;
+
+    /**
+     * @var int
+     */
+    private $defaultPageLimit;
+
+    /**
+     * @var string
+     */
+    private $namespace;
+
+    public function __construct(RequestStack $requestStack, string $namespace = '', int $defaultPageLimit = 20)
     {
+        $this->requestStack     = $requestStack;
+        $this->namespace        = $namespace;
+        $this->defaultPageLimit = $defaultPageLimit;
     }
 
     public function getNamespace(): string
@@ -99,12 +117,14 @@ class SessionProvider
      */
     private function getValue(string $key, $default)
     {
-        return $this->session->get($this->buildName($key), $default);
+        $session = $this->requestStack->getSession();
+        return $session->get($this->buildName($key), $default);
     }
 
     private function setValue(string $key, $value): void
     {
-        $this->session->set($this->buildName($key), $value);
+        $session = $this->requestStack->getSession();
+        $session->set($this->buildName($key), $value);
     }
 
     private function buildName(string $key): string

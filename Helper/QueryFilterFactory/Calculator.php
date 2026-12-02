@@ -12,19 +12,29 @@ class Calculator
     private const COLUMN_SUFFIX_LOWER  = 'lower';
     private const COLUMN_SUFFIX_HIGHER = 'higher';
 
-    private ?int $level = null;
+    /**
+     * @var int
+     */
+    private $level;
 
     /**
      * Matrix ciphers - joins per query.
+     *
+     * @var int
      */
-    private ?int $cipherCount = null;
+    private $cipherCount;
 
     /**
      * Number of union queries to be generated.
+     *
+     * @var int
      */
-    private float|int|null $totalQueryCountPerLevel = null;
+    private $totalQueryCountPerLevel;
 
-    private ?string $matrix = null;
+    /**
+     * @var string
+     */
+    private $matrix;
 
     /**
      * Reset counter with new level.

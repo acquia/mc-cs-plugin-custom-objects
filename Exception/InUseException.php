@@ -4,9 +4,14 @@ declare(strict_types=1);
 
 namespace MauticPlugin\CustomObjectsBundle\Exception;
 
-class InUseException extends \Exception
+use Exception;
+
+class InUseException extends Exception
 {
-    private array $segmentList = [];
+    /**
+     * @var array
+     */
+    private $segmentList = [];
 
     public function setSegmentList(array $segmentList): void
     {

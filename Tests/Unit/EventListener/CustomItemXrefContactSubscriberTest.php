@@ -72,6 +72,8 @@ class CustomItemXrefContactSubscriberTest extends TestCase
     {
         parent::setUp();
 
+        defined('MAUTIC_TABLE_PREFIX') || define('MAUTIC_TABLE_PREFIX', '');
+
         $this->entityManager        = $this->createMock(EntityManager::class);
         $this->queryBuilder         = $this->createMock(QueryBuilder::class);
         $this->queryBuilderDbal     = $this->createMock(DbalQueryBuilder::class);
@@ -424,13 +426,21 @@ class CustomItemXrefContactSubscriberTest extends TestCase
         $this->queryBuilder->expects($this->once())
             ->method('andWhere')
             ->with('cixcont.contact = :contactId');
+        $matcher = $this->exactly(2);
 
-        $this->queryBuilder->expects($this->exactly(2))
-            ->method('setParameter')
-            ->withConsecutive(
-                ['customItemId', self::ITEM_ID, null],
-                ['contactId', self::ENTITY_ID, null]
-            );
+        $this->queryBuilder->expects($matcher)
+            ->method('setParameter')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame('customItemId', $parameters[0]);
+                $this->assertSame(self::ITEM_ID, $parameters[1]);
+                $this->assertSame(null, $parameters[2]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame('contactId', $parameters[0]);
+                $this->assertSame(self::ENTITY_ID, $parameters[1]);
+                $this->assertSame(null, $parameters[2]);
+            }
+        });
 
         $this->queryBuilder->expects($this->once())
             ->method('getQuery')

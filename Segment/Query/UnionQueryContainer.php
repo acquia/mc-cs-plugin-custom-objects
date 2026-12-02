@@ -17,24 +17,29 @@ class UnionQueryContainer implements \Iterator
     /**
      * @var SegmentQueryBuilder[]
      */
-    private array $queries = [];
+    private $queries = [];
 
     /**
-     * @var mixed[]
+     * @var array
      */
-    private array $parameters = [];
+    private $parameters = [];
 
     /**
-     * @var mixed[]
+     * @var array
      */
-    private array $parameterTypes = [];
+    private $parameterTypes = [];
 
-    private int $position = 0;
+    /**
+     * @var int
+     */
+    private $position = 0;
 
     /**
      * Whether parameters needs to be rebuild.
+     *
+     * @var bool
      */
-    private bool $needsRebuild = false;
+    private $needsRebuild = false;
 
     public function add(SegmentQueryBuilder $queryBuilder): void
     {

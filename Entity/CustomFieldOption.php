@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace MauticPlugin\CustomObjectsBundle\Entity;
 
 use ApiPlatform\Core\Annotation\ApiResource;
-use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Doctrine\ORM\Mapping\Id;
 use Doctrine\ORM\Mapping\JoinColumn;
@@ -34,34 +33,27 @@ class CustomFieldOption implements \ArrayAccess
 {
     /**
      * @var CustomField|null
-     *
      * @Id @Column(type="integer")
-     *
      * @ManyToOne(targetEntity="CustomField", inversedBy="options")
-     *
      * @JoinColumn("custom_field_id")
      */
     private $customField;
 
     /**
      * @var string|null
-     *
      * @Groups({"custom_object:read", "custom_object:write", "custom_field:read", "custom_field:write"})
      */
     private $label;
 
     /**
      * @var string|null
-     *
      * @Id @Column(type="integer")
-     *
      * @Groups({"custom_object:read", "custom_object:write", "custom_field:read", "custom_field:write"})
      */
     private $value;
 
     /**
      * @var int|null
-     *
      * @Groups({"custom_object:read", "custom_field:read"})
      */
     private $order;
@@ -105,11 +97,11 @@ class CustomFieldOption implements \ArrayAccess
             ->makePrimaryKey()
             ->build();
 
-        $builder->createField('value', Types::STRING)
+        $builder->createField('value', 'string')
             ->makePrimaryKey()
             ->build();
 
-        $builder->addField('label', Types::STRING);
+        $builder->addField('label', 'string');
 
         $builder->createField('order', 'integer')
             ->columnName('option_order')
@@ -121,9 +113,9 @@ class CustomFieldOption implements \ArrayAccess
     public static function loadValidatorMetadata(ClassMetadata $metadata): void
     {
         $metadata->addPropertyConstraint('label', new Assert\NotBlank());
-        $metadata->addPropertyConstraint('label', new Assert\Length(['max' => 255]));
+        $metadata->addPropertyConstraint('label', new Assert\Length(null, null, 255));
         $metadata->addPropertyConstraint('value', new Assert\NotNull());
-        $metadata->addPropertyConstraint('value', new Assert\Length(['max' => 255]));
+        $metadata->addPropertyConstraint('value', new Assert\Length(null, null, 255));
         $metadata->addPropertyConstraint('order', new Assert\NotNull());
     }
 
@@ -170,15 +162,19 @@ class CustomFieldOption implements \ArrayAccess
     /**
      * {@inheritdoc}
      */
-    public function offsetExists(mixed $offset): bool
+    public function offsetExists($offset): bool
     {
         return isset($this->{$offset});
     }
 
     /**
      * {@inheritdoc}
+     *
+     * @param mixed $offset
+     *
+     * @return mixed
      */
-    public function offsetGet(mixed $offset): mixed
+    public function offsetGet($offset): mixed
     {
         return $this->offsetExists($offset) ? $this->{$offset} : null;
     }
@@ -186,7 +182,7 @@ class CustomFieldOption implements \ArrayAccess
     /**
      * {@inheritdoc}
      */
-    public function offsetSet(mixed $offset, mixed $value): void
+    public function offsetSet($offset, $value): void
     {
         $this->{$offset} = $value;
     }
@@ -194,7 +190,7 @@ class CustomFieldOption implements \ArrayAccess
     /**
      * {@inheritdoc}
      */
-    public function offsetUnset(mixed $offset): void
+    public function offsetUnset($offset): void
     {
         $this->{$offset} = null;
     }

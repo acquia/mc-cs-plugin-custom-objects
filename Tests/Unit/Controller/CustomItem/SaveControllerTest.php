@@ -4,6 +4,13 @@ declare(strict_types=1);
 
 namespace MauticPlugin\CustomObjectsBundle\Tests\Unit\Controller\CustomItem;
 
+use Doctrine\Persistence\ManagerRegistry;
+use Mautic\CoreBundle\Factory\ModelFactory;
+use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use Mautic\CoreBundle\Helper\UserHelper;
+use Mautic\CoreBundle\Security\Permissions\CorePermissions;
+use Mautic\CoreBundle\Service\FlashBag;
+use Mautic\CoreBundle\Translation\Translator;
 use Mautic\UserBundle\Entity\User;
 use MauticPlugin\CustomObjectsBundle\Controller\CustomItem\SaveController;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomItem;
@@ -19,13 +26,14 @@ use MauticPlugin\CustomObjectsBundle\Provider\CustomItemRouteProvider;
 use MauticPlugin\CustomObjectsBundle\Tests\Unit\Controller\ControllerTestCase;
 use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\MockObject\MockObject;
-use Symfony\Component\Form\ClickableInterface;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\Form\SubmitButton;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
-#[\AllowDynamicProperties]
 class SaveControllerTest extends ControllerTestCase
 {
     public const OBJECT_ID = 33;
@@ -48,6 +56,11 @@ class SaveControllerTest extends ControllerTestCase
      * @var MockObject|CustomObjectModel
      */
     private $customObjectModel;
+
+    /**
+     * @var MockObject|FlashBag
+     */
+    private $flashBag;
 
     /**
      * @var MockObject|CustomItemPermissionProvider
@@ -83,34 +96,44 @@ class SaveControllerTest extends ControllerTestCase
     {
         parent::setUp();
 
-        $this->formFactory            = $this->createMock(FormFactoryInterface::class);
-        $this->customItemModel        = $this->createMock(CustomItemModel::class);
-        $this->customObjectModel      = $this->createMock(CustomObjectModel::class);
-        $this->permissionProvider     = $this->createMock(CustomItemPermissionProvider::class);
-        $this->routeProvider          = $this->createMock(CustomItemRouteProvider::class);
-        $this->lockFlashMessageHelper = $this->createMock(LockFlashMessageHelper::class);
-        $this->request                = new Request();
-        $this->customItem             = $this->createMock(CustomItem::class);
-        $this->form                   = $this->createMock(FormInterface::class);
-
-        $userMock = $this->createMock(User::class);
-        $userMock->method('isAdmin')
-            ->willReturn(true);
-
-        $this->userHelper->expects($this->any())->method('getUser')
-            ->willReturn($userMock);
-
-        $this->saveController         = new SaveController(
-            $this->managerRegistry,
-            $this->mauticFactory,
-            $this->modelFactory,
-            $this->userHelper,
-            $this->coreParametersHelper,
-            $this->dispatcher,
-            $this->translator,
+        $doctrine             = $this->createMock(ManagerRegistry::class);
+        $modelFactory         = $this->createMock(ModelFactory::class);
+        $userHelper           = $this->createMock(UserHelper::class);
+        $user                 = $this->createMock(\Mautic\UserBundle\Entity\User::class);
+        $user->method('isAdmin')->willReturn(true);
+        $userHelper->method('getUser')->willReturn($user);
+        $this->userHelper = $userHelper;
+        $coreParametersHelper = $this->createMock(CoreParametersHelper::class);
+        $dispatcher           = $this->createMock(EventDispatcherInterface::class);
+        $translator           = $this->createMock(Translator::class);
+        $this->flashBag       = $this->createMock(FlashBag::class);
+        $this->requestStack   = $this->createMock(RequestStack::class);
+        $security             = $this->createMock(CorePermissions::class);
+        $this->formFactory             = $this->createMock(FormFactoryInterface::class);
+        $this->customItemModel         = $this->createMock(CustomItemModel::class);
+        $this->customObjectModel       = $this->createMock(CustomObjectModel::class);
+        $this->permissionProvider      = $this->createMock(CustomItemPermissionProvider::class);
+        $this->routeProvider           = $this->createMock(CustomItemRouteProvider::class);
+        $this->lockFlashMessageHelper  = $this->createMock(LockFlashMessageHelper::class);
+        $this->request                 = new Request();
+        $this->customItem              = $this->createMock(CustomItem::class);
+        $this->form                    = $this->createMock(FormInterface::class);
+        $this->saveController          = new SaveController(
+            $doctrine,
+            $modelFactory,
+            $userHelper,
+            $coreParametersHelper,
+            $dispatcher,
+            $translator,
             $this->flashBag,
             $this->requestStack,
-            $this->security
+            $security,
+            $this->formFactory,
+            $this->customItemModel,
+            $this->customObjectModel,
+            $this->permissionProvider,
+            $this->routeProvider,
+            $this->lockFlashMessageHelper
         );
 
         $this->addSymfonyDependencies($this->saveController);
@@ -134,17 +157,7 @@ class SaveControllerTest extends ControllerTestCase
         $this->permissionProvider->expects($this->never())
             ->method('canCreate');
 
-        $this->saveController->saveAction(
-            $this->formFactory,
-            $this->flashBag,
-            $this->customItemModel,
-            $this->customObjectModel,
-            $this->permissionProvider,
-            $this->routeProvider,
-            $this->lockFlashMessageHelper,
-            self::OBJECT_ID,
-            self::ITEM_ID
-        );
+        $this->saveController->saveAction(self::OBJECT_ID, self::ITEM_ID);
     }
 
     public function testSaveActionIfExistingCustomItemIsForbidden(): void
@@ -162,17 +175,7 @@ class SaveControllerTest extends ControllerTestCase
 
         $this->expectException(AccessDeniedHttpException::class);
 
-        $this->saveController->saveAction(
-            $this->formFactory,
-            $this->flashBag,
-            $this->customItemModel,
-            $this->customObjectModel,
-            $this->permissionProvider,
-            $this->routeProvider,
-            $this->lockFlashMessageHelper,
-            self::OBJECT_ID,
-            self::ITEM_ID
-        );
+        $this->saveController->saveAction(self::OBJECT_ID, self::ITEM_ID);
     }
 
     public function testSaveActionForExistingCustomItemWithValidForm(): void
@@ -208,7 +211,7 @@ class SaveControllerTest extends ControllerTestCase
             ->with($this->customItem)
             ->willReturn(false);
 
-        $clickable = $this->createMock(ClickableInterface::class);
+        $clickable = $this->createMock(SubmitButton::class);
         $this->form
             ->method('get')
             ->willReturnMap(
@@ -270,17 +273,7 @@ class SaveControllerTest extends ControllerTestCase
 
         Assert::assertSame(Request::METHOD_GET, $this->request->getMethod());
 
-        $this->saveController->saveAction(
-            $this->formFactory,
-            $this->flashBag,
-            $this->customItemModel,
-            $this->customObjectModel,
-            $this->permissionProvider,
-            $this->routeProvider,
-            $this->lockFlashMessageHelper,
-            self::OBJECT_ID,
-            self::ITEM_ID
-        );
+        $this->saveController->saveAction(self::OBJECT_ID, self::ITEM_ID);
     }
 
     public function testThatSaveActionRedirectToContactViewPageWhenContactIdIsSet(): void
@@ -344,7 +337,7 @@ class SaveControllerTest extends ControllerTestCase
             ->method('isValid')
             ->willReturn(true);
 
-        $clickable = $this->createMock(ClickableInterface::class);
+        $clickable = $this->createMock(SubmitButton::class);
         $this->form
             ->method('get')
             ->willReturnMap(
@@ -362,17 +355,7 @@ class SaveControllerTest extends ControllerTestCase
             ->method('generate')
             ->willReturn('someRedirectUrl');
 
-        $this->saveController->saveAction(
-            $this->formFactory,
-            $this->flashBag,
-            $this->customItemModel,
-            $this->customObjectModel,
-            $this->permissionProvider,
-            $this->routeProvider,
-            $this->lockFlashMessageHelper,
-            self::OBJECT_ID,
-            self::ITEM_ID
-        );
+        $this->saveController->saveAction(self::OBJECT_ID, self::ITEM_ID);
     }
 
     public function testSaveActionIfNewCustomItemIsForbidden(): void
@@ -395,16 +378,7 @@ class SaveControllerTest extends ControllerTestCase
 
         $this->expectException(AccessDeniedHttpException::class);
 
-        $this->saveController->saveAction(
-            $this->formFactory,
-            $this->flashBag,
-            $this->customItemModel,
-            $this->customObjectModel,
-            $this->permissionProvider,
-            $this->routeProvider,
-            $this->lockFlashMessageHelper,
-            self::OBJECT_ID
-        );
+        $this->saveController->saveAction(self::OBJECT_ID);
     }
 
     public function testSaveActionForNewCustomItemWithInvalidForm(): void
@@ -455,16 +429,7 @@ class SaveControllerTest extends ControllerTestCase
         $this->customItemModel->expects($this->never())
             ->method('save');
 
-        $this->saveController->saveAction(
-            $this->formFactory,
-            $this->flashBag,
-            $this->customItemModel,
-            $this->customObjectModel,
-            $this->permissionProvider,
-            $this->routeProvider,
-            $this->lockFlashMessageHelper,
-            self::OBJECT_ID
-        );
+        $this->saveController->saveAction(self::OBJECT_ID);
     }
 
     public function testSaveActionForNewCustomItemWithChildItemWhenInvalidForm(): void
@@ -552,16 +517,7 @@ class SaveControllerTest extends ControllerTestCase
         $this->customItemModel->expects($this->never())
             ->method('save');
 
-        $this->saveController->saveAction(
-            $this->formFactory,
-            $this->flashBag,
-            $this->customItemModel,
-            $this->customObjectModel,
-            $this->permissionProvider,
-            $this->routeProvider,
-            $this->lockFlashMessageHelper,
-            self::OBJECT_ID
-        );
+        $this->saveController->saveAction(self::OBJECT_ID);
     }
 
     public function testSaveActionWhenTheItemIsLocked(): void
@@ -581,22 +537,21 @@ class SaveControllerTest extends ControllerTestCase
             ->with($this->customItem)
             ->willReturn(true);
 
+        $userMock = $this->userHelper->getUser();
+        $this->userHelper->expects($this->any())
+            ->method('getUser')
+            ->willReturn($userMock);
+
+        $userMock->expects($this->once())
+            ->method('isAdmin')
+            ->willReturn(true);
+
         $this->routeProvider->expects($this->once())
             ->method('buildViewRoute')
             ->with(static::OBJECT_ID, static::ITEM_ID)
             ->willReturn('https://redirect.url');
 
-        $this->saveController->saveAction(
-            $this->formFactory,
-            $this->flashBag,
-            $this->customItemModel,
-            $this->customObjectModel,
-            $this->permissionProvider,
-            $this->routeProvider,
-            $this->lockFlashMessageHelper,
-            self::OBJECT_ID,
-            self::ITEM_ID
-        );
+        $this->saveController->saveAction(self::OBJECT_ID, self::ITEM_ID);
     }
 
     public function testThatUserIsGettingRedirectedWhenWeEditCustomItemAndContactIdIsSpecified(): void
@@ -632,7 +587,7 @@ class SaveControllerTest extends ControllerTestCase
             ->with($this->customItem)
             ->willReturn(false);
 
-        $clickable = $this->createMock(ClickableInterface::class);
+        $clickable = $this->createMock(SubmitButton::class);
 
         $clickable->expects($this->once())
             ->method('isClicked')
@@ -691,16 +646,6 @@ class SaveControllerTest extends ControllerTestCase
 
         Assert::assertSame(Request::METHOD_GET, $this->request->getMethod());
 
-        $this->saveController->saveAction(
-            $this->formFactory,
-            $this->flashBag,
-            $this->customItemModel,
-            $this->customObjectModel,
-            $this->permissionProvider,
-            $this->routeProvider,
-            $this->lockFlashMessageHelper,
-            self::OBJECT_ID,
-            self::ITEM_ID
-        );
+        $this->saveController->saveAction(self::OBJECT_ID, self::ITEM_ID);
     }
 }

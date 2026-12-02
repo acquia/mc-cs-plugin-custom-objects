@@ -17,42 +17,59 @@ use MauticPlugin\CustomObjectsBundle\Provider\CustomItemPermissionProvider;
 use MauticPlugin\CustomObjectsBundle\Provider\CustomItemRouteProvider;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
-
+use Doctrine\Persistence\ManagerRegistry;
+use Mautic\CoreBundle\Factory\ModelFactory;
+use Mautic\CoreBundle\Helper\UserHelper;
+use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use Mautic\CoreBundle\Translation\Translator;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 class SaveController extends AbstractFormController
 {
-    public function saveAction(
-        FormFactoryInterface $formFactory,
-        FlashBag $flashBag,
-        CustomItemModel $customItemModel,
-        CustomObjectModel $customObjectModel,
-        CustomItemPermissionProvider $permissionProvider,
-        CustomItemRouteProvider $routeProvider,
-        LockFlashMessageHelper $lockFlashMessageHelper,
-        int $objectId,
-        ?int $itemId = null
-    ): Response {
-        $request = $this->getCurrentRequest();
+    public function __construct(
+        ManagerRegistry $doctrine,
+        ModelFactory $modelFactory,
+        UserHelper $userHelper,
+        CoreParametersHelper $coreParametersHelper,
+        EventDispatcherInterface $dispatcher,
+        Translator $translator,
+        private FlashBag $flashBag,
+        private RequestStack $requestStack,
+        CorePermissions $security,
+        private FormFactoryInterface $formFactory,
+        private CustomItemModel $customItemModel,
+        private CustomObjectModel $customObjectModel,
+        private CustomItemPermissionProvider $permissionProvider,
+        private CustomItemRouteProvider $routeProvider,
+        private LockFlashMessageHelper $lockFlashMessageHelper
+    ) {
+        parent::__construct($doctrine, $modelFactory, $userHelper, $coreParametersHelper, $dispatcher, $translator, $flashBag, $requestStack, $security);
+    }
 
-        $customItemData = $request->request->get('custom_item');
+    public function saveAction(int $objectId, ?int $itemId = null): Response
+    {
+        $request        = $this->requestStack->getCurrentRequest();
+        $customItemData = $request->request->all('custom_item');
         $contactId      = intval($customItemData['contact_id'] ?? 0);
 
         try {
             if ($itemId) {
                 $message    = 'mautic.core.notice.updated';
-                $customItem = $customItemModel->fetchEntity($itemId);
+                $customItem = $this->customItemModel->fetchEntity($itemId);
                 $route      = 0 < $contactId
-                    ? $routeProvider->buildEditRouteWithRedirectToContact($objectId, $itemId, $contactId)
-                    : $routeProvider->buildEditRoute($objectId, $itemId);
-                $permissionProvider->canEdit($customItem);
+                    ? $this->routeProvider->buildEditRouteWithRedirectToContact($objectId, $itemId, $contactId)
+                    : $this->routeProvider->buildEditRoute($objectId, $itemId);
+                $this->permissionProvider->canEdit($customItem);
             } else {
-                $permissionProvider->canCreate($objectId);
+                $this->permissionProvider->canCreate($objectId);
                 $message      = 'mautic.core.notice.created';
-                $customObject = $customObjectModel->fetchEntity($objectId);
-                $customItem   = $customItemModel->populateCustomFields(new CustomItem($customObject));
+                $customObject = $this->customObjectModel->fetchEntity($objectId);
+                $customItem   = $this->customItemModel->populateCustomFields(new CustomItem($customObject));
                 $route        = 0 < $contactId
-                    ? $routeProvider->buildNewRouteWithRedirectToContact($objectId, $contactId)
-                    : $routeProvider->buildNewRoute($objectId);
+                    ? $this->routeProvider->buildNewRouteWithRedirectToContact($objectId, $contactId)
+                    : $this->routeProvider->buildNewRoute($objectId);
             }
         } catch (NotFoundException $e) {
             return $this->notFound($e->getMessage());
@@ -60,53 +77,53 @@ class SaveController extends AbstractFormController
             return $this->accessDenied(false, $e->getMessage());
         }
 
-        if ($customItemModel->isLocked($customItem)) {
-            $lockFlashMessageHelper->addFlash(
+        if ($this->customItemModel->isLocked($customItem)) {
+            $this->lockFlashMessageHelper->addFlash(
                 $customItem,
-                $routeProvider->buildEditRoute($objectId, $itemId),
+                $this->routeProvider->buildEditRoute($objectId, $itemId),
                 $this->canEdit($customItem),
                 'custom.item'
             );
 
-            return $this->redirect($routeProvider->buildViewRoute($objectId, $itemId));
+            return $this->redirect($this->routeProvider->buildViewRoute($objectId, $itemId));
         }
 
-        $action = $routeProvider->buildSaveRoute($objectId, $itemId);
+        $action = $this->routeProvider->buildSaveRoute($objectId, $itemId);
 
         if (!$customItem->getId() && $customItem->getCustomObject()->getRelationshipObject() && $contactId) {
             $customItem->setChildCustomItem(
-                $customItemModel->populateCustomFields(
+                $this->customItemModel->populateCustomFields(
                     new CustomItem($customItem->getCustomObject()->getRelationshipObject())
                 )
             );
         }
-        $form = $formFactory->create(CustomItemType::class, $customItem, ['action' => $action, 'objectId' => $objectId]);
+        $form = $this->formFactory->create(CustomItemType::class, $customItem, ['action' => $action, 'objectId' => $objectId]);
 
         $form->handleRequest($request);
 
         if ($form->isValid()) {
-            $customItem = $customItemModel->save($customItem);
+            $customItem = $this->customItemModel->save($customItem);
 
             if ($customItem->getChildCustomItem()) {
                 $customItem->getChildCustomItem()->generateNameForChildObject('contact', $contactId, $customItem);
-                $customItem = $customItemModel->save($customItem->getChildCustomItem());
+                $customItem = $this->customItemModel->save($customItem->getChildCustomItem());
             }
 
             if ($customItem->hasBeenUpdated()) {
                 $message = 'custom.item.notice.merged';
             }
 
-            $flashBag->add(
+            $this->flashBag->add(
                 $message,
                 [
                     '%name%' => $customItem->getName(),
-                    '%url%'  => $routeProvider->buildEditRoute($objectId, $customItem->getId()),
+                    '%url%'  => $this->routeProvider->buildEditRoute($objectId, $customItem->getId()),
                 ]
             );
 
             $saveClicked = $form->get('buttons')->get('save')->isClicked();
-            $detailView  = 'MauticPlugin\CustomObjectsBundle\Controller\CustomItem\ViewController:viewAction';
-            $formView    = 'MauticPlugin\CustomObjectsBundle\Controller\CustomItem\FormController:editAction';
+            $detailView  = 'MauticPlugin\CustomObjectsBundle\Controller\CustomItem\ViewController::viewAction';
+            $formView    = 'MauticPlugin\CustomObjectsBundle\Controller\CustomItem\FormController::editAction';
 
             $pathParameters = [
                 'objectId' => $objectId,
@@ -116,25 +133,25 @@ class SaveController extends AbstractFormController
             if (0 < $contactId) {
                 // For parent-child items we want to link both items together and the child item with the contact.
                 if ($customItem->getChildCustomItem()) {
-                    $customItemModel->linkEntity($customItem->getChildCustomItem(), 'contact', $contactId);
-                    $customItemModel->linkEntity($customItem->getChildCustomItem(), 'customItem', $customItem->getId());
+                    $this->customItemModel->linkEntity($customItem->getChildCustomItem(), 'contact', $contactId);
+                    $this->customItemModel->linkEntity($customItem->getChildCustomItem(), 'customItem', $customItem->getId());
                 }
 
                 // For parent items we want to connect the parent item directly to the contact.
-                $customItemModel->linkEntity($customItem, 'contact', $contactId);
+                $this->customItemModel->linkEntity($customItem, 'contact', $contactId);
 
                 if ($saveClicked) {
                     return $this->redirectToRoute('mautic_contact_action', ['objectAction' => 'view', 'objectId' => $contactId]);
                 }
 
-                $formView                    = 'MauticPlugin\CustomObjectsBundle\Controller\CustomItem\FormController:editWithRedirectToContactAction';
+                $formView                    = 'MauticPlugin\CustomObjectsBundle\Controller\CustomItem\FormController::editWithRedirectToContactAction';
                 $pathParameters['contactId'] = $contactId;
             }
 
             $request->setMethod(Request::METHOD_GET);
 
             if ($saveClicked) {
-                $customItemModel->unlockEntity($customItem);
+                $this->customItemModel->unlockEntity($customItem);
             }
 
             return $this->forward(

@@ -4,137 +4,120 @@ declare(strict_types=1);
 
 namespace MauticPlugin\CustomObjectsBundle\Controller\CustomObject;
 
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Form\FormFactoryInterface;
+use Doctrine\Persistence\ManagerRegistry;
+use Mautic\CoreBundle\Factory\ModelFactory;
+use Mautic\CoreBundle\Helper\UserHelper;
+use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use Mautic\CoreBundle\Service\FlashBag;
+use Mautic\CoreBundle\Translation\Translator;
+use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Controller\AbstractFormController;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomObject;
-use MauticPlugin\CustomObjectsBundle\Exception\ForbiddenException;
-use MauticPlugin\CustomObjectsBundle\Exception\NotFoundException;
-use MauticPlugin\CustomObjectsBundle\Form\Type\CustomObjectType;
-use MauticPlugin\CustomObjectsBundle\Helper\LockFlashMessageHelper;
 use MauticPlugin\CustomObjectsBundle\Model\CustomFieldModel;
 use MauticPlugin\CustomObjectsBundle\Model\CustomObjectModel;
+use MauticPlugin\CustomObjectsBundle\Form\Type\CustomObjectType;
+use MauticPlugin\CustomObjectsBundle\Exception\NotFoundException;
+use MauticPlugin\CustomObjectsBundle\Exception\ForbiddenException;
+use MauticPlugin\CustomObjectsBundle\Helper\LockFlashMessageHelper;
 use MauticPlugin\CustomObjectsBundle\Provider\CustomFieldTypeProvider;
-use MauticPlugin\CustomObjectsBundle\Provider\CustomObjectPermissionProvider;
 use MauticPlugin\CustomObjectsBundle\Provider\CustomObjectRouteProvider;
-use Symfony\Component\Form\FormFactoryInterface;
-use Symfony\Component\HttpFoundation\Response;
+use MauticPlugin\CustomObjectsBundle\Provider\CustomObjectPermissionProvider;
 
 class FormController extends AbstractFormController
 {
-    public function newAction(
-        CustomObjectPermissionProvider $permissionProvider,
-        FormFactoryInterface $formFactory,
-        CustomObjectRouteProvider $routeProvider,
-        CustomFieldTypeProvider $customFieldTypeProvider,
-        CustomFieldModel $customFieldModel
-    ): Response {
+    public function __construct(
+        private FormFactoryInterface $formFactory,
+        ManagerRegistry $doctrine,
+        ModelFactory $modelFactory,
+        UserHelper $userHelper,
+        CoreParametersHelper $coreParametersHelper,
+        EventDispatcherInterface $dispatcher,
+        Translator $translator,
+        FlashBag $flashBag,
+        RequestStack $requestStack,
+        CorePermissions $security,
+        private CustomObjectPermissionProvider $permissionProvider,
+        private CustomObjectRouteProvider $routeProvider,
+        private CustomObjectModel $customObjectModel,
+        private CustomFieldModel $customFieldModel,
+        private CustomFieldTypeProvider $customFieldTypeProvider,
+        private LockFlashMessageHelper $lockFlashMessageHelper,
+    ) {
+        parent::__construct($doctrine, $modelFactory, $userHelper, $coreParametersHelper, $dispatcher, $translator, $flashBag, $requestStack, $security);
+    }
+
+    public function newAction(): Response
+    {
         try {
-            $permissionProvider->canCreate();
+            $this->permissionProvider->canCreate();
             $customObject = new CustomObject();
         } catch (ForbiddenException $e) {
             return $this->accessDenied(false, $e->getMessage());
         }
 
-        return $this->renderFormForObject(
-            $formFactory,
-            $routeProvider,
-            $customFieldTypeProvider,
-            $customFieldModel,
-            $customObject,
-            $routeProvider->buildNewRoute()
-        );
+        return $this->renderObjectForm($customObject, $this->routeProvider->buildNewRoute());
     }
 
-    public function editAction(
-        CustomObjectModel $customObjectModel,
-        CustomObjectPermissionProvider $permissionProvider,
-        LockFlashMessageHelper $lockFlashMessageHelper,
-        FormFactoryInterface $formFactory,
-        CustomObjectRouteProvider $routeProvider,
-        CustomFieldTypeProvider $customFieldTypeProvider,
-        CustomFieldModel $customFieldModel,
-        int $objectId
-    ): Response {
+    public function editAction(int $objectId): Response
+    {
         try {
-            $customObject = $customObjectModel->fetchEntity($objectId);
-            $permissionProvider->canEdit($customObject);
+            $customObject = $this->customObjectModel->fetchEntity($objectId);
+            $this->permissionProvider->canEdit($customObject);
         } catch (NotFoundException $e) {
             return $this->notFound($e->getMessage());
         } catch (ForbiddenException $e) {
             return $this->accessDenied(false, $e->getMessage());
         }
 
-        if ($customObjectModel->isLocked($customObject)) {
-            $lockFlashMessageHelper->addFlash(
+        if ($this->customObjectModel->isLocked($customObject)) {
+            $this->lockFlashMessageHelper->addFlash(
                 $customObject,
-                $routeProvider->buildEditRoute($objectId),
+                $this->routeProvider->buildEditRoute($objectId),
                 $this->canEdit($customObject),
                 'custom.object'
             );
 
-            return $this->redirect($routeProvider->buildViewRoute($objectId));
+            return $this->redirect($this->routeProvider->buildViewRoute($objectId));
         }
 
-        $customObjectModel->lockEntity($customObject);
+        $this->customObjectModel->lockEntity($customObject);
 
-        return $this->renderFormForObject(
-            $formFactory,
-            $routeProvider,
-            $customFieldTypeProvider,
-            $customFieldModel,
-            $customObject,
-            $routeProvider->buildEditRoute($objectId)
-        );
+        return $this->renderObjectForm($customObject, $this->routeProvider->buildEditRoute($objectId));
     }
 
-    public function cloneAction(
-        CustomObjectModel $customObjectModel,
-        CustomObjectPermissionProvider $permissionProvider,
-        FormFactoryInterface $formFactory,
-        CustomObjectRouteProvider $routeProvider,
-        CustomFieldTypeProvider $customFieldTypeProvider,
-        CustomFieldModel $customFieldModel,
-        int $objectId
-    ): Response {
+    public function cloneAction(int $objectId): Response
+    {
         try {
-            $customObject = clone $customObjectModel->fetchEntity($objectId);
-            $permissionProvider->canClone($customObject);
+            $customObject = clone $this->customObjectModel->fetchEntity($objectId);
+            $this->permissionProvider->canClone($customObject);
         } catch (NotFoundException $e) {
             return $this->notFound($e->getMessage());
         } catch (ForbiddenException $e) {
             return $this->accessDenied(false, $e->getMessage());
         }
 
-        return $this->renderFormForObject(
-            $formFactory,
-            $routeProvider,
-            $customFieldTypeProvider,
-            $customFieldModel,
-            $customObject,
-            $routeProvider->buildCloneRoute($objectId)
-        );
+        return $this->renderObjectForm($customObject, $this->routeProvider->buildCloneRoute($objectId));
     }
 
-    private function renderFormForObject(
-        FormFactoryInterface $formFactory,
-        CustomObjectRouteProvider $routeProvider,
-        CustomFieldTypeProvider $customFieldTypeProvider,
-        CustomFieldModel $customFieldModel,
-        CustomObject $customObject,
-        string $route
-    ): Response {
-        $form = $formFactory->create(
+    private function renderObjectForm(CustomObject $customObject, string $route): Response
+    {
+        $form = $this->formFactory->create(
             CustomObjectType::class,
             $customObject,
-            ['action' => $routeProvider->buildSaveRoute($customObject->getId())]
+            ['action' => $this->routeProvider->buildSaveRoute($customObject->getId())]
         );
 
         return $this->delegateView(
             [
-                'returnUrl'      => $routeProvider->buildListRoute(),
+                'returnUrl'      => $this->routeProvider->buildListRoute(),
                 'viewParameters' => [
                     'customObject'        => $customObject,
-                    'availableFieldTypes' => $customFieldTypeProvider->getTypes(),
-                    'customFields'        => $customFieldModel->fetchCustomFieldsForObject($customObject),
+                    'availableFieldTypes' => $this->customFieldTypeProvider->getTypes(),
+                    'customFields'        => $this->customFieldModel->fetchCustomFieldsForObject($customObject),
                     'deletedFields'       => [],
                     'form'                => $form->createView(),
                 ],

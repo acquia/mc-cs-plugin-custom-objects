@@ -13,9 +13,9 @@ use MauticPlugin\CustomObjectsBundle\Provider\CustomItemPermissionProvider;
 use MauticPlugin\CustomObjectsBundle\Provider\CustomItemRouteProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\HttpFoundation\ParameterBag;
+use Symfony\Component\HttpFoundation\InputBag;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Contracts\Translation\TranslatorInterface;
+use Mautic\CoreBundle\Translation\Translator;
 
 class CustomItemButtonSubscriberTest extends TestCase
 {
@@ -34,7 +34,7 @@ class CustomItemButtonSubscriberTest extends TestCase
     private $routeProvider;
 
     /**
-     * @var MockObject|TranslatorInterface
+     * @var MockObject|Translator
      */
     private $translator;
 
@@ -64,7 +64,7 @@ class CustomItemButtonSubscriberTest extends TestCase
 
         $this->permissionProvider = $this->createMock(CustomItemPermissionProvider::class);
         $this->routeProvider      = $this->createMock(CustomItemRouteProvider::class);
-        $this->translator         = $this->createMock(TranslatorInterface::class);
+        $this->translator         = $this->createMock(Translator::class);
         $this->request            = $this->createMock(Request::class);
         $this->customItem         = $this->createMock(CustomItem::class);
         $this->event              = $this->createMock(CustomButtonEvent::class);
@@ -79,13 +79,17 @@ class CustomItemButtonSubscriberTest extends TestCase
     {
         $this->event->expects($this->any())
             ->method('getRoute')
-            ->willReturn(CustomItemRouteProvider::ROUTE_LIST, ['route', ['objectId' => self::OBJECT_ID]]);
+            ->willReturnCallback(function (bool $withParams = false) {
+                return $withParams
+                    ? [CustomItemRouteProvider::ROUTE_LIST, ['objectId' => self::OBJECT_ID]]
+                    : CustomItemRouteProvider::ROUTE_LIST;
+            });
 
         $this->event->expects($this->exactly(3))
             ->method('getRequest')
             ->willReturn($this->request);
 
-        $this->request->query = new ParameterBag(['filterEntityId' => self::CONTACT_ID, 'filterEntityType' => 'contact']);
+        $this->request->query = new InputBag(['filterEntityId' => self::CONTACT_ID, 'filterEntityType' => 'contact']);
 
         $this->permissionProvider->expects($this->once())
             ->method('canCreate')
@@ -113,7 +117,7 @@ class CustomItemButtonSubscriberTest extends TestCase
             ->willReturn(new CustomObject());
 
         $this->event->expects($this->once())
-            ->method('addButton')
+            ->method('addButton')->willReturnSelf()
             ->with([
                 'attr' => [
                     'href'        => '#',
@@ -122,7 +126,7 @@ class CustomItemButtonSubscriberTest extends TestCase
                     'data-toggle' => '',
                 ],
                 'btnText'   => 'translated string',
-                'iconClass' => 'fa fa-unlink',
+                'iconClass' => 'ri-link-unlink',
                 'priority'  => 500,
             ]);
 
@@ -133,13 +137,17 @@ class CustomItemButtonSubscriberTest extends TestCase
     {
         $this->event->expects($this->any())
             ->method('getRoute')
-            ->willReturn(CustomItemRouteProvider::ROUTE_LIST, ['route', ['objectId' => self::OBJECT_ID]]);
+            ->willReturnCallback(function (bool $withParams = false) {
+                return $withParams
+                    ? [CustomItemRouteProvider::ROUTE_LIST, ['objectId' => self::OBJECT_ID]]
+                    : CustomItemRouteProvider::ROUTE_LIST;
+            });
 
         $this->event->expects($this->exactly(2))
             ->method('getRequest')
             ->willReturn($this->request);
 
-        $this->request->query = new ParameterBag([]);
+        $this->request->query = new InputBag([]);
 
         $this->customItem->expects($this->any())
             ->method('getId')
@@ -203,85 +211,120 @@ class CustomItemButtonSubscriberTest extends TestCase
             ->method('buildBatchDeleteRoute')
             ->with(self::OBJECT_ID)
             ->willReturn('generated/batch/delete/route');
+        $matcher = $this->exactly(4);
 
-        $this->translator->expects($this->exactly(4))
-            ->method('trans')
-            ->withConsecutive(
-                ['custom.item.delete.confirm'],
-                ['mautic.core.form.delete'],
-                ['mautic.core.form.cancel'],
-                ['mautic.core.form.confirmbatchdelete']
-            )
-            ->willReturn('translated string');
+        $this->translator->expects($matcher)
+            ->method('trans')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame('custom.item.delete.confirm', $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame('mautic.core.form.delete', $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 3) {
+                $this->assertSame('mautic.core.form.cancel', $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 4) {
+                $this->assertSame('mautic.core.form.confirmbatchdelete', $parameters[0]);
+            }
+            return 'translated string';
+        });
+        $matcher = $this->exactly(8);
 
-        $this->event->expects($this->exactly(8))
-            ->method('addButton')
-            ->withConsecutive([[
-                'attr' => [
-                    'href'                  => 'generated/delete/route',
-                    'data-toggle'           => 'confirmation',
-                    'data-message'          => 'translated string',
-                    'data-confirm-text'     => 'translated string',
-                    'data-confirm-callback' => 'executeAction',
-                    'data-cancel-text'      => 'translated string',
-                    'data-cancel-callback'  => 'dismissConfirmation',
-                ],
-                'btnText'   => 'mautic.core.form.delete',
-                'iconClass' => 'fa fa-fw fa-trash-o text-danger',
-                'priority'  => 0,
-            ]], [[
-                'attr' => [
-                    'href' => 'generated/clone/route',
-                ],
-                'btnText'   => 'mautic.core.form.clone',
-                'iconClass' => 'fa fa-copy',
-                'priority'  => 300,
-            ]], [[
-                'attr' => [
-                    'href' => 'generated/edit/route',
-                ],
-                'btnText'   => 'mautic.core.form.edit',
-                'iconClass' => 'fa fa-pencil-square-o',
-                'priority'  => 500,
-            ]], [[
-                'attr' => [
-                    'href' => 'generated/new/route',
-                ],
-                'btnText'   => 'mautic.core.form.new',
-                'iconClass' => 'fa fa-plus',
-                'priority'  => 500,
-            ]], [[
-                'attr' => [
-                    'href' => 'generated/new/import/route',
-                ],
-                'btnText'   => 'mautic.lead.import',
-                'iconClass' => 'fa fa-upload',
-                'priority'  => 350,
-            ]], [[
-                'attr' => [
-                    'href' => 'generated/list/import/route',
-                ],
-                'btnText'   => 'mautic.lead.lead.import.index',
-                'iconClass' => 'fa fa-history',
-                'priority'  => 300,
-            ]], [[
-                'attr' => [
-                    'href'        => '',
-                    'data-method' => 'POST',
-                ],
-                'btnText'   => 'custom.item.export',
-                'iconClass' => 'fa fa-file-text-o',
-                'priority'  => 250,
-            ]], [[
-                'confirm' => [
-                    'message'       => 'translated string',
-                    'confirmAction' => 'generated/batch/delete/route',
-                    'template'      => 'batchdelete',
-                ],
-                'btnText'   => 'mautic.core.form.delete',
-                'iconClass' => 'fa fa-fw fa-trash-o text-danger',
-                'priority'  => 0,
-            ]]);
+        $this->event->expects($matcher)
+            ->method('addButton')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame([
+                    'attr' => [
+                        'href'                  => 'generated/delete/route',
+                        'data-toggle'           => 'confirmation',
+                        'data-message'          => 'translated string',
+                        'data-confirm-text'     => 'translated string',
+                        'data-confirm-callback' => 'executeAction',
+                        'data-cancel-text'      => 'translated string',
+                        'data-cancel-callback'  => 'dismissConfirmation',
+                    ],
+                    'btnText'   => 'mautic.core.form.delete',
+                    'iconClass' => 'ri-delete-bin-line',
+                    'priority'  => 0,
+                ], $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame([
+                    'attr' => [
+                        'href' => 'generated/clone/route',
+                    ],
+                    'btnText'   => 'mautic.core.form.clone',
+                    'iconClass' => 'ri-file-copy-line',
+                    'priority'  => 300,
+                ], $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 3) {
+                $this->assertSame([
+                    'attr' => [
+                        'href' => 'generated/edit/route',
+                        'class' => 'btn btn-primary',
+                    ],
+                    'btnText'   => 'mautic.core.form.edit',
+                    'iconClass' => 'ri-edit-line',
+                    'priority'  => 500,
+                ], $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 4) {
+                $this->assertSame([
+                    'attr' => [
+                        'href' => 'generated/new/route',
+                        'class' => 'btn btn-primary',
+                    ],
+                    'btnText'   => 'mautic.core.form.new',
+                    'iconClass' => 'ri-add-line',
+                    'priority'  => 500,
+                ], $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 5) {
+                $this->assertSame([
+                    'attr' => [
+                        'href' => 'generated/new/import/route',
+                    ],
+                    'btnText'   => 'mautic.lead.import',
+                    'iconClass' => 'ri-upload-line',
+                    'priority'  => 350,
+                ], $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 6) {
+                $this->assertSame([
+                    'attr' => [
+                        'href' => 'generated/list/import/route',
+                    ],
+                    'btnText'   => 'mautic.lead.lead.import.index',
+                    'iconClass' => 'ri-history-line',
+                    'priority'  => 300,
+                ], $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 7) {
+                $this->assertSame([
+                    'attr' => [
+                        'href'        => '',
+                        'data-method' => 'POST',
+                    ],
+                    'btnText'   => 'custom.item.export',
+                    'iconClass' => 'ri-file-text-line',
+                    'priority'  => 250,
+                ], $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 8) {
+                $this->assertSame([
+                    'confirm' => [
+                        'message'       => 'translated string',
+                        'confirmAction' => 'generated/batch/delete/route',
+                        'template'      => 'batchdelete',
+                    ],
+                    'btnText'   => 'mautic.core.form.delete',
+                    'iconClass' => 'ri-delete-bin-line',
+                ], $parameters[0]);
+            }
+            return $this->event;
+        });
 
         $this->subscrber->injectViewButtons($this->event);
     }
@@ -290,13 +333,17 @@ class CustomItemButtonSubscriberTest extends TestCase
     {
         $this->event->expects($this->any())
             ->method('getRoute')
-            ->willReturn(CustomItemRouteProvider::ROUTE_LIST, ['route', ['objectId' => self::OBJECT_ID]]);
+            ->willReturnCallback(function (bool $withParams = false) {
+                return $withParams
+                    ? [CustomItemRouteProvider::ROUTE_LIST, ['objectId' => self::OBJECT_ID]]
+                    : CustomItemRouteProvider::ROUTE_LIST;
+            });
 
         $this->event->expects($this->exactly(2))
             ->method('getRequest')
             ->willReturn($this->request);
 
-        $this->request->query = new ParameterBag([]);
+        $this->request->query = new InputBag([]);
 
         $this->customItem->expects($this->any())
             ->method('getId')
@@ -348,7 +395,7 @@ class CustomItemButtonSubscriberTest extends TestCase
             ->method('buildBatchDeleteRoute');
 
         $this->event->expects($this->never())
-            ->method('addButton');
+            ->method('addButton')->willReturnSelf();
 
         $this->subscrber->injectViewButtons($this->event);
     }
@@ -357,7 +404,11 @@ class CustomItemButtonSubscriberTest extends TestCase
     {
         $this->event->expects($this->any())
             ->method('getRoute')
-            ->willReturn(CustomItemRouteProvider::ROUTE_VIEW, ['route', ['objectId' => self::OBJECT_ID]]);
+            ->willReturnCallback(function (bool $withParams = false) {
+                return $withParams
+                    ? [CustomItemRouteProvider::ROUTE_VIEW, ['objectId' => self::OBJECT_ID]]
+                    : CustomItemRouteProvider::ROUTE_VIEW;
+            });
 
         $this->customItem->expects($this->any())
             ->method('getId')
@@ -394,48 +445,63 @@ class CustomItemButtonSubscriberTest extends TestCase
             ->with(self::OBJECT_ID, self::ITEM_ID)
             ->willReturn('generated/edit/route');
 
-        $this->routeProvider->expects($this->once())
+        $this->routeProvider->expects($this->any())
             ->method('buildListRoute')
             ->with(self::OBJECT_ID)
             ->willReturn('generated/list/route');
+        $matcher = $this->exactly(3);
 
-        $this->event->expects($this->exactly(4))
-            ->method('addButton')
-            ->withConsecutive([[
-                'attr' => [
-                    'href'                  => 'generated/delete/route',
-                    'data-toggle'           => 'confirmation',
-                    'data-message'          => null,
-                    'data-confirm-text'     => null,
-                    'data-confirm-callback' => 'executeAction',
-                    'data-cancel-text'      => null,
-                    'data-cancel-callback'  => 'dismissConfirmation',
-                ],
-                'btnText'   => 'mautic.core.form.delete',
-                'iconClass' => 'fa fa-fw fa-trash-o text-danger',
-                'priority'  => 0,
-            ]], [[
-                'attr' => [
-                    'href' => 'generated/clone/route',
-                ],
-                'btnText'   => 'mautic.core.form.clone',
-                'iconClass' => 'fa fa-copy',
-                'priority'  => 300,
-            ]], [[
-                'attr' => [
-                    'href' => 'generated/edit/route',
-                ],
-                'btnText'   => 'mautic.core.form.edit',
-                'iconClass' => 'fa fa-pencil-square-o',
-                'priority'  => 500,
-            ]], [[
-                'attr' => [
-                    'href' => 'generated/list/route',
-                ],
-                'btnText'   => 'mautic.core.form.close',
-                'iconClass' => 'fa fa-fw fa-remove',
-                'priority'  => 400,
-            ]]);
+        $this->event->expects($matcher)
+            ->method('addButton')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame([
+                    'attr' => [
+                        'href'                  => 'generated/delete/route',
+                        'data-toggle'           => 'confirmation',
+                        'data-message'          => '',
+                        'data-confirm-text'     => '',
+                        'data-confirm-callback' => 'executeAction',
+                        'data-cancel-text'      => '',
+                        'data-cancel-callback'  => 'dismissConfirmation',
+                    ],
+                    'btnText'   => 'mautic.core.form.delete',
+                    'iconClass' => 'ri-delete-bin-line',
+                    'priority'  => 0,
+                ], $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame([
+                    'attr' => [
+                        'href' => 'generated/clone/route',
+                    ],
+                    'btnText'   => 'mautic.core.form.clone',
+                    'iconClass' => 'ri-file-copy-line',
+                    'priority'  => 300,
+                ], $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 3) {
+                $this->assertSame([
+                    'attr' => [
+                        'href' => 'generated/edit/route',
+                        'class' => 'btn btn-primary',
+                    ],
+                    'btnText'   => 'mautic.core.form.edit',
+                    'iconClass' => 'ri-edit-line',
+                    'priority'  => 500,
+                ], $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 4) {
+                $this->assertSame([
+                    'attr' => [
+                        'href' => 'generated/list/route',
+                    ],
+                    'btnText'   => 'mautic.core.form.close',
+                    'iconClass' => 'fa fa-fw fa-remove',
+                    'priority'  => 400,
+                ], $parameters[0]);
+            }
+            return $this->event;
+        });
 
         $this->subscrber->injectViewButtons($this->event);
     }

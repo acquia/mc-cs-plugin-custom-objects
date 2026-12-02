@@ -16,7 +16,7 @@ use MauticPlugin\CustomObjectsBundle\Entity\CustomItem;
 use MauticPlugin\CustomObjectsBundle\Exception\NotFoundException;
 use MauticPlugin\CustomObjectsBundle\Helper\CsvHelper;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
-use Symfony\Contracts\Translation\TranslatorInterface;
+use Mautic\CoreBundle\Translation\Translator;
 
 class AbstractMultivalueTypeTest extends \PHPUnit\Framework\TestCase
 {
@@ -34,7 +34,7 @@ class AbstractMultivalueTypeTest extends \PHPUnit\Framework\TestCase
     {
         parent::setUp();
 
-        $this->translator  = $this->createMock(TranslatorInterface::class);
+        $this->translator  = $this->createMock(Translator::class);
         $this->customField = $this->createMock(CustomField::class);
         $this->customItem  = $this->createMock(CustomItem::class);
         $this->provider    = $this->createMock(FilterOperatorProviderInterface::class);
@@ -80,7 +80,7 @@ class AbstractMultivalueTypeTest extends \PHPUnit\Framework\TestCase
                 'in'            => [],
                 '!in'           => [],
                 'somethingelse' => [],
-            ]);
+                ]);
 
         $operators = $this->fieldType->getOperators();
 
@@ -222,14 +222,26 @@ class AbstractMultivalueTypeTest extends \PHPUnit\Framework\TestCase
         // Note: unicorn value does not exist in the options for this field.
         $fieldValue = new CustomFieldValueOption($this->customField, $this->customItem, ['one', 'two', 'unicorn']);
 
-        $this->customField->expects($this->exactly(3))
+        $matcher = $this->exactly(3);
+        $this->customField->expects($matcher)
             ->method('valueToLabel')
-            ->withConsecutive(['one'], ['two'], ['unicorn'])
-            ->will($this->onConsecutiveCalls(
-                'Option 1',
-                'Option2',
-                $this->throwException(new NotFoundException('Value unicorn does not exist'))
-            ));
+            ->willReturnCallback(function (string $value) use ($matcher) {
+                if (1 === $matcher->numberOfInvocations()) {
+                    $this->assertSame('one', $value);
+
+                    return 'Option 1';
+                }
+
+                if (2 === $matcher->numberOfInvocations()) {
+                    $this->assertSame('two', $value);
+
+                    return 'Option2';
+                }
+
+                $this->assertSame('unicorn', $value);
+
+                throw new NotFoundException('Value unicorn does not exist');
+            });
 
         $this->assertSame('"Option 1",Option2,unicorn', $this->fieldType->valueToString($fieldValue));
     }

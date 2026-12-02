@@ -8,12 +8,30 @@ use Symfony\Contracts\EventDispatcher\Event;
 
 class CustomObjectListFormatEvent extends Event
 {
-    private string $formattedString = '';
+    /**
+     * @var array
+     */
+    private $customObjectValues;
 
-    private bool $hasBeenFormatted = false;
+    /**
+     * @var string
+     */
+    private $format;
 
-    public function __construct(private array $customObjectValues, private string $format = 'default')
+    /**
+     * @var string
+     */
+    private $formattedString = '';
+
+    /**
+     * @var bool
+     */
+    private $hasBeenFormatted = false;
+
+    public function __construct(array $customObjectValues, string $format = 'default')
     {
+        $this->customObjectValues = $customObjectValues;
+        $this->format             = $format;
     }
 
     public function getCustomObjectValues(): array

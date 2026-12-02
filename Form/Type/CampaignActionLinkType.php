@@ -10,14 +10,24 @@ use Symfony\Component\Form\Extension\Core\Type\HiddenType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
-use Symfony\Contracts\Translation\TranslatorInterface;
+use Mautic\CoreBundle\Translation\Translator;
 
 class CampaignActionLinkType extends AbstractType
 {
-    public function __construct(
-        protected CustomItemRouteProvider $routeProvider,
-        protected TranslatorInterface $translator
-    ) {
+    /**
+     * @var CustomItemRouteProvider
+     */
+    protected $routeProvider;
+
+    /**
+     * @var Translator
+     */
+    protected $translator;
+
+    public function __construct(CustomItemRouteProvider $routeProvider, Translator $translator)
+    {
+        $this->routeProvider = $routeProvider;
+        $this->translator    = $translator;
     }
 
     /**

@@ -11,14 +11,20 @@ use Symfony\Component\Form\Exception\TransformationFailedException;
 
 class CustomObjectHiddenTransformer implements DataTransformerInterface
 {
-    public function __construct(private CustomObjectRepository $customObjectRepository)
+    /**
+     * @var CustomObjectRepository
+     */
+    private $customObjectRepository;
+
+    public function __construct(CustomObjectRepository $customObjectRepository)
     {
+        $this->customObjectRepository = $customObjectRepository;
     }
 
     /**
      * {@inheritdoc}
      */
-    public function transform($value)
+    public function transform(mixed $value): mixed
     {
         if (!$value) {
             return '';
@@ -30,7 +36,7 @@ class CustomObjectHiddenTransformer implements DataTransformerInterface
     /**
      * {@inheritdoc}
      */
-    public function reverseTransform($value)
+    public function reverseTransform(mixed $value): mixed
     {
         if (!$value) {
             return new CustomObject();

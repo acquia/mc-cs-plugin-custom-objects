@@ -4,6 +4,13 @@ declare(strict_types=1);
 
 namespace MauticPlugin\CustomObjectsBundle\Tests\Unit\Controller\CustomItem;
 
+use Doctrine\Persistence\ManagerRegistry;
+use Mautic\CoreBundle\Factory\ModelFactory;
+use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use Mautic\CoreBundle\Helper\UserHelper;
+use Mautic\CoreBundle\Security\Permissions\CorePermissions;
+use Mautic\CoreBundle\Service\FlashBag;
+use Mautic\CoreBundle\Translation\Translator;
 use MauticPlugin\CustomObjectsBundle\Controller\CustomItem\ListController;
 use MauticPlugin\CustomObjectsBundle\DTO\TableConfig;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomObject;
@@ -16,11 +23,12 @@ use MauticPlugin\CustomObjectsBundle\Provider\CustomItemRouteProvider;
 use MauticPlugin\CustomObjectsBundle\Provider\SessionProvider;
 use MauticPlugin\CustomObjectsBundle\Provider\SessionProviderFactory;
 use MauticPlugin\CustomObjectsBundle\Tests\Unit\Controller\ControllerTestCase;
-use Symfony\Component\HttpFoundation\ParameterBag;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\HttpFoundation\InputBag;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
-#[\AllowDynamicProperties]
 class ListControllerTest extends ControllerTestCase
 {
     private const OBJECT_ID = 33;
@@ -32,7 +40,6 @@ class ListControllerTest extends ControllerTestCase
     private $sessionProvider;
     private $permissionProvider;
     private $routeProvider;
-    private $sessionProviderFactory;
 
     /**
      * @var ListController
@@ -43,31 +50,43 @@ class ListControllerTest extends ControllerTestCase
     {
         parent::setUp();
 
-        $this->sessionProviderFactory = $this->createMock(SessionProviderFactory::class);
-        $this->customItemModel        = $this->createMock(CustomItemModel::class);
-        $this->customObjectModel      = $this->createMock(CustomObjectModel::class);
-        $this->sessionProvider        = $this->createMock(SessionProvider::class);
-        $this->permissionProvider     = $this->createMock(CustomItemPermissionProvider::class);
-        $this->routeProvider          = $this->createMock(CustomItemRouteProvider::class);
-        $this->request                = $this->createMock(Request::class);
-
-        $this->listController         = new ListController(
-            $this->managerRegistry,
-            $this->mauticFactory,
-            $this->modelFactory,
-            $this->userHelper,
-            $this->coreParametersHelper,
-            $this->dispatcher,
-            $this->translator,
-            $this->flashBag,
+        $doctrine             = $this->createMock(ManagerRegistry::class);
+        $modelFactory         = $this->createMock(ModelFactory::class);
+        $userHelper           = $this->createMock(UserHelper::class);
+        $coreParametersHelper = $this->createMock(CoreParametersHelper::class);
+        $dispatcher           = $this->createMock(EventDispatcherInterface::class);
+        $translator           = $this->createMock(Translator::class);
+        $flashBag             = $this->createMock(FlashBag::class);
+        $this->requestStack   = $this->createMock(RequestStack::class);
+        $security             = $this->createMock(CorePermissions::class);
+        $sessionProviderFactory   = $this->createMock(SessionProviderFactory::class);
+        $this->customItemModel    = $this->createMock(CustomItemModel::class);
+        $this->customObjectModel  = $this->createMock(CustomObjectModel::class);
+        $this->sessionProvider    = $this->createMock(SessionProvider::class);
+        $this->permissionProvider = $this->createMock(CustomItemPermissionProvider::class);
+        $this->routeProvider      = $this->createMock(CustomItemRouteProvider::class);
+        $this->request            = $this->createMock(Request::class);
+        $this->listController     = new ListController(
+            $doctrine,
+            $modelFactory,
+            $userHelper,
+            $coreParametersHelper,
+            $dispatcher,
+            $translator,
+            $flashBag,
             $this->requestStack,
-            $this->security
+            $security,
+            $sessionProviderFactory,
+            $this->customItemModel,
+            $this->customObjectModel,
+            $this->permissionProvider,
+            $this->routeProvider
         );
 
         $this->addSymfonyDependencies($this->listController);
 
         $this->requestStack->method('getCurrentRequest')->willReturn($this->request);
-        $this->sessionProviderFactory->method('createItemProvider')->willReturn($this->sessionProvider);
+        $sessionProviderFactory->method('createItemProvider')->willReturn($this->sessionProvider);
     }
 
     public function testListActionIfCustomObjectNotFound(): void
@@ -79,21 +98,7 @@ class ListControllerTest extends ControllerTestCase
         $this->customItemModel->expects($this->never())
             ->method('getTableData');
 
-        $post                   = $this->createMock(ParameterBag::class);
-        $this->request->request = $post;
-        $post->expects($this->once())
-            ->method('all')
-            ->willReturn([]);
-
-        $this->listController->listAction(
-            $this->sessionProviderFactory,
-            $this->customItemModel,
-            $this->customObjectModel,
-            $this->permissionProvider,
-            $this->routeProvider,
-            self::OBJECT_ID,
-            self::PAGE
-        );
+        $this->listController->listAction(self::OBJECT_ID, self::PAGE);
     }
 
     public function testListActionIfForbidden(): void
@@ -105,21 +110,9 @@ class ListControllerTest extends ControllerTestCase
         $this->customObjectModel->expects($this->never())
             ->method('fetchEntity');
 
-        $this->security->expects($this->once())
-            ->method('isAnonymous')
-            ->willReturn(true);
-
         $this->expectException(AccessDeniedHttpException::class);
 
-        $this->listController->listAction(
-            $this->sessionProviderFactory,
-            $this->customItemModel,
-            $this->customObjectModel,
-            $this->permissionProvider,
-            $this->routeProvider,
-            self::OBJECT_ID,
-            self::PAGE
-        );
+        $this->listController->listAction(self::OBJECT_ID, self::PAGE);
     }
 
     public function testListAction(): void
@@ -179,15 +172,7 @@ class ListControllerTest extends ControllerTestCase
             ->method('setPageLimit')
             ->with($pageLimit);
 
-        $this->listController->listAction(
-            $this->sessionProviderFactory,
-            $this->customItemModel,
-            $this->customObjectModel,
-            $this->permissionProvider,
-            $this->routeProvider,
-            self::OBJECT_ID,
-            self::PAGE
-        );
+        $this->listController->listAction(self::OBJECT_ID, self::PAGE);
     }
 
     public function testListActionWithQueryParamAndAjax(): void
@@ -196,7 +181,7 @@ class ListControllerTest extends ControllerTestCase
         $search       = 'Search some';
         $customObject = $this->createMock(CustomObject::class);
 
-        $this->request->query = new ParameterBag(
+        $this->request->query = new InputBag(
             [
                 'orderby' => 'e.name',
             ]
@@ -264,14 +249,6 @@ class ListControllerTest extends ControllerTestCase
             ->method('setPageLimit')
             ->with($pageLimit);
 
-        $this->listController->listAction(
-            $this->sessionProviderFactory,
-            $this->customItemModel,
-            $this->customObjectModel,
-            $this->permissionProvider,
-            $this->routeProvider,
-            self::OBJECT_ID,
-            self::PAGE
-        );
+        $this->listController->listAction(self::OBJECT_ID, self::PAGE);
     }
 }

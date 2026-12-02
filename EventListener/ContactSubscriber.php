@@ -17,18 +17,54 @@ use MauticPlugin\CustomObjectsBundle\Provider\ConfigProvider;
 use MauticPlugin\CustomObjectsBundle\Provider\CustomItemRouteProvider;
 use MauticPlugin\CustomObjectsBundle\Repository\CustomItemXrefContactRepository;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
-use Symfony\Contracts\Translation\TranslatorInterface;
+use Mautic\CoreBundle\Translation\Translator;
 
 class ContactSubscriber implements EventSubscriberInterface
 {
+    /**
+     * @var Translator
+     */
+    private $translator;
+
+    /**
+     * @var EntityManager
+     */
+    private $entityManager;
+
+    /**
+     * @var CustomItemRouteProvider
+     */
+    private $routeProvider;
+
+    /**
+     * @var CustomItemModel
+     */
+    private $customItemModel;
+
+    /**
+     * @var ConfigProvider
+     */
+    private $configProvider;
+
+    /**
+     * @var CustomItemXrefContactRepository
+     */
+    private $customItemXrefContactRepository;
+
     public function __construct(
-        private EntityManager $entityManager,
-        private TranslatorInterface $translator,
-        private CustomItemRouteProvider $routeProvider,
-        private CustomItemModel $customItemModel,
-        private ConfigProvider $configProvider,
-        private CustomItemXrefContactRepository $customItemXrefContactRepository
+        EntityManager $entityManager,
+        Translator $translator,
+        CustomItemRouteProvider $routeProvider,
+        CustomItemModel $customItemModel,
+        ConfigProvider $configProvider,
+        CustomItemXrefContactRepository $customItemXrefContactRepository
     ) {
+        $this->entityManager                   = $entityManager;
+        $this->translator                      = $translator;
+        $this->routeProvider                   = $routeProvider;
+        $this->customItemModel                 = $customItemModel;
+        $this->configProvider                  = $configProvider;
+        $this->customItemXrefContactRepository = $customItemXrefContactRepository;
     }
 
     /**
@@ -142,19 +178,20 @@ class ContactSubscriber implements EventSubscriberInterface
                         'label' => $this->translator->trans("custom.item.{$action}.event", ['%customItemName%' => $customItem->getName()]),
                         'href'  => $this->routeProvider->buildViewRoute($customItem->getCustomObject()->getId(), $customItem->getId()),
                     ];
-                } catch (NotFoundException) {
+                } catch (NotFoundException $e) {
                     $eventLabel = $this->translator->trans("custom.item.{$action}.event.not.found", ['%customItemId%' => $link['object_id']]);
                 }
+                $actionIcon = $action === 'link' ? 'ri-link' : 'ri-link-unlink';
                 $event->addEvent([
                     'event'           => $eventTypeKey,
                     'eventId'         => $eventTypeKey.'.'.$link['id'],
                     'eventType'       => $eventTypeName,
                     'eventLabel'      => $eventLabel,
                     'timestamp'       => $link['date_added'],
-                    'icon'            => "fa-{$action}",
+                    'icon'            => $actionIcon,
                     'extra'           => $link,
                     'contactId'       => $link['lead_id'],
-                    'contentTemplate' => '@CustomObjects/SubscribedEvents/Timeline/link.html.twig',
+                    'contentTemplate' => 'CustomObjectsBundle:SubscribedEvents\Timeline:link.html.php',
                 ]);
             }
         }

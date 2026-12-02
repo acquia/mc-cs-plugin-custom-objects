@@ -19,9 +19,9 @@ use MauticPlugin\CustomObjectsBundle\Entity\CustomFieldValueInterface;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomItem;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomObject;
 use MauticPlugin\CustomObjectsBundle\Model\CustomFieldValueModel;
+use Mautic\CoreBundle\Translation\Translator;
 use Symfony\Component\Validator\ConstraintViolationListInterface;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
-use Symfony\Contracts\Translation\TranslatorInterface;
 
 class CustomFieldValueModelTest extends \PHPUnit\Framework\TestCase
 {
@@ -32,6 +32,8 @@ class CustomFieldValueModelTest extends \PHPUnit\Framework\TestCase
     private $connection;
     private $queryBuilder;
     private $statement;
+
+    private $result;
     private $customFieldValueModel;
     private $validator;
     private $violationList;
@@ -42,6 +44,8 @@ class CustomFieldValueModelTest extends \PHPUnit\Framework\TestCase
     {
         parent::setUp();
 
+        defined('MAUTIC_TABLE_PREFIX') || define('MAUTIC_TABLE_PREFIX', '');
+
         $this->customObject           = $this->createMock(CustomObject::class);
         $this->customItem             = $this->createMock(CustomItem::class);
         $this->customField            = $this->createMock(CustomField::class);
@@ -49,10 +53,11 @@ class CustomFieldValueModelTest extends \PHPUnit\Framework\TestCase
         $this->connection             = $this->createMock(Connection::class);
         $this->queryBuilder           = $this->createMock(QueryBuilder::class);
         $this->statement              = $this->createMock(Statement::class);
+        $this->result                 = $this->createMock(Result::class);
         $this->validator              = $this->createMock(ValidatorInterface::class);
         $this->violationList          = $this->createMock(ConstraintViolationListInterface::class);
         $this->filterOperatorProvider = $this->createMock(FilterOperatorProviderInterface::class);
-        $this->translator             = $this->createMock(TranslatorInterface::class);
+        $this->translator             = $this->createMock(Translator::class);
         $this->customFieldValueModel  = new CustomFieldValueModel(
             $this->entityManager,
             $this->validator
@@ -65,7 +70,7 @@ class CustomFieldValueModelTest extends \PHPUnit\Framework\TestCase
     {
         $customFields = new ArrayCollection([$this->customField]);
 
-        $this->customItem->expects($this->any())
+        $this->customItem->expects($this->once())
             ->method('getCustomObject')
             ->willReturn($this->customObject);
 
@@ -92,7 +97,7 @@ class CustomFieldValueModelTest extends \PHPUnit\Framework\TestCase
         $noValueField = $this->createMock(CustomField::class);
         $customFields = new ArrayCollection([44 => $this->customField, 66 => $noValueField]);
         $customItem   = $this->getMockBuilder(CustomItem::class)
-            ->setMethods(['getCustomObject', 'getPublishedFields', 'getId', 'isNew'])
+            ->onlyMethods(['getCustomObject', 'getId', 'isNew'])
             ->disableOriginalConstructor()
             ->getMock();
 
@@ -135,34 +140,50 @@ class CustomFieldValueModelTest extends \PHPUnit\Framework\TestCase
         $this->connection->expects($this->exactly(2))
             ->method('createQueryBuilder')
             ->willReturn($this->queryBuilder);
+        $matcher = $this->exactly(2);
 
-        $this->queryBuilder->expects($this->exactly(2))
-            ->method('select')
-            ->withConsecutive(
-                ["cfv_text.custom_field_id, cfv_text.custom_item_id, cfv_text.value, 'text' AS type"],
-                ["cfv_int.custom_field_id, cfv_int.custom_item_id, cfv_int.value, 'int' AS type"]
-            );
+        $this->queryBuilder->expects($matcher)
+            ->method('select')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame("cfv_text.custom_field_id, cfv_text.custom_item_id, cfv_text.value, 'text' AS type", $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame("cfv_int.custom_field_id, cfv_int.custom_item_id, cfv_int.value, 'int' AS type", $parameters[0]);
+            }
+        });
+        $matcher = $this->exactly(2);
 
-        $this->queryBuilder->expects($this->exactly(2))
-            ->method('from')
-            ->withConsecutive(
-                [MAUTIC_TABLE_PREFIX.'custom_field_value_text'],
-                [MAUTIC_TABLE_PREFIX.'custom_field_value_int']
-            );
+        $this->queryBuilder->expects($matcher)
+            ->method('from')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame(MAUTIC_TABLE_PREFIX.'custom_field_value_text', $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame(MAUTIC_TABLE_PREFIX.'custom_field_value_int', $parameters[0]);
+            }
+        });
+        $matcher = $this->exactly(2);
 
-        $this->queryBuilder->expects($this->exactly(2))
-            ->method('where')
-            ->withConsecutive(
-                ['cfv_text.custom_item_id = 33'],
-                ['cfv_int.custom_item_id = 33']
-            );
+        $this->queryBuilder->expects($matcher)
+            ->method('where')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame('cfv_text.custom_item_id = 33', $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame('cfv_int.custom_item_id = 33', $parameters[0]);
+            }
+        });
+        $matcher = $this->exactly(2);
 
-        $this->queryBuilder->expects($this->exactly(2))
-            ->method('andWhere')
-            ->withConsecutive(
-                ['cfv_text.custom_field_id = 44'],
-                ['cfv_int.custom_field_id = 66']
-            );
+        $this->queryBuilder->expects($matcher)
+            ->method('andWhere')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame('cfv_text.custom_field_id = 44', $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame('cfv_int.custom_field_id = 66', $parameters[0]);
+            }
+        });
 
         $this->queryBuilder->expects($this->exactly(2))
             ->method('getSQL')
@@ -176,13 +197,11 @@ class CustomFieldValueModelTest extends \PHPUnit\Framework\TestCase
             ->with('THE TEXT FIELD SQL QUERY UNION ALL THE NUMBER FIELD SQL QUERY')
             ->willReturn($this->statement);
 
-        $result = $this->createMock(Result::class);
-
         $this->statement->expects($this->once())
             ->method('executeQuery')
-            ->willReturn($result);
+            ->willReturn($this->result);
 
-        $result->expects($this->once())
+        $this->result->expects($this->once())
             ->method('fetchAllAssociative')
             ->willReturn([[
                 'custom_field_id' => 44,
@@ -250,7 +269,7 @@ class CustomFieldValueModelTest extends \PHPUnit\Framework\TestCase
 
         $this->customItem->expects($this->exactly(2))
             ->method('getId')
-            ->willReturn(0);
+            ->willReturn(null);
 
         $this->entityManager->expects($this->once())
             ->method('persist')
@@ -280,10 +299,20 @@ class CustomFieldValueModelTest extends \PHPUnit\Framework\TestCase
         $customFieldValue->expects($this->once())
             ->method('getValue')
             ->willReturn(['red', 'green', 4]);
+        $matcher = $this->exactly(3);
 
-        $customFieldValue->expects($this->exactly(3))
-            ->method('setValue')
-            ->withConsecutive(['red'], ['green'], [4]);
+        $customFieldValue->expects($matcher)
+            ->method('setValue')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame('red', $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame('green', $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 3) {
+                $this->assertSame(4, $parameters[0]);
+            }
+        });
 
         $this->customItem->expects($this->exactly(2))
             ->method('getId')

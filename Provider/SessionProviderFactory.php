@@ -5,12 +5,24 @@ declare(strict_types=1);
 namespace MauticPlugin\CustomObjectsBundle\Provider;
 
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
-use Symfony\Component\HttpFoundation\Session\Session;
+use Symfony\Component\HttpFoundation\RequestStack;
 
 class SessionProviderFactory
 {
-    public function __construct(private Session $session, private CoreParametersHelper $coreParametersHelper)
+    /**
+     * @var RequestStack
+     */
+    private $requestStack;
+
+    /**
+     * @var CoreParametersHelper
+     */
+    private $coreParametersHelper;
+
+    public function __construct(RequestStack $requestStack, CoreParametersHelper $coreParametersHelper)
     {
+        $this->requestStack = $requestStack;
+        $this->coreParametersHelper = $coreParametersHelper;
     }
 
     public function createObjectProvider(): SessionProvider
@@ -27,6 +39,6 @@ class SessionProviderFactory
 
     private function createProvider(string $namespace): SessionProvider
     {
-        return new SessionProvider($this->session, $namespace, (int) $this->coreParametersHelper->get('default_pagelimit'));
+        return new SessionProvider($this->requestStack, $namespace, (int) $this->coreParametersHelper->get('default_pagelimit'));
     }
 }

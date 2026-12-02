@@ -57,9 +57,6 @@ class QueryFilterHelperTest extends TestCase
         $this->expressionBuilder = $this->createMock(ExpressionBuilder::class);
     }
 
-    /**
-     * @doesNotPerformAssertions
-     */
     public function testAddCustomObjectNameExpression(): void
     {
         $this->queryBuilder

@@ -10,7 +10,10 @@ use Mautic\IntegrationsBundle\Migration\AbstractMigration;
 
 class Version_0_0_6 extends AbstractMigration
 {
-    private string $table = 'custom_field_option';
+    /**
+     * @var string
+     */
+    private $table = 'custom_field_option';
 
     /**
      * {@inheritdoc}
@@ -19,7 +22,7 @@ class Version_0_0_6 extends AbstractMigration
     {
         try {
             return $schema->getTable($this->concatPrefix($this->table))->hasColumn('id');
-        } catch (SchemaException) {
+        } catch (SchemaException $e) {
             return false;
         }
     }

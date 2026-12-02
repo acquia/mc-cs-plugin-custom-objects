@@ -14,9 +14,14 @@ class ReportColumnsBuilder
     public const DEFAULT_COLUMN_TYPE = 'string';
 
     /**
-     * @var mixed[]
+     * @var CustomObject
      */
-    private array $columns = [];
+    private $customObject;
+
+    /**
+     * @var array
+     */
+    private $columns = [];
 
     /**
      * @var callable
@@ -32,8 +37,9 @@ class ReportColumnsBuilder
         'datetime' => 'datetime',
     ];
 
-    public function __construct(private CustomObject $customObject)
+    public function __construct(CustomObject $customObject)
     {
+        $this->customObject = $customObject;
     }
 
     private function buildColumns(): void

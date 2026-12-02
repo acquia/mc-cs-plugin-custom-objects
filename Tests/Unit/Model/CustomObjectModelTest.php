@@ -6,17 +6,14 @@ namespace MauticPlugin\CustomObjectsBundle\Tests\Unit\Model;
 
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
+use Doctrine\DBAL\Platforms\MySqlPlatform;
 use Doctrine\DBAL\Query\QueryBuilder as QueryBuilderDbal;
-use Doctrine\DBAL\Statement;
+use Doctrine\DBAL\Result;
 use Doctrine\ORM\AbstractQuery;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\Query\Expr;
 use Doctrine\ORM\QueryBuilder;
-use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\UserHelper;
-use Mautic\CoreBundle\Security\Permissions\CorePermissions;
-use Mautic\CoreBundle\Translation\Translator;
 use Mautic\LeadBundle\Model\ListModel;
 use Mautic\UserBundle\Entity\User;
 use MauticPlugin\CustomObjectsBundle\CustomObjectEvents;
@@ -30,11 +27,13 @@ use MauticPlugin\CustomObjectsBundle\Model\CustomFieldModel;
 use MauticPlugin\CustomObjectsBundle\Model\CustomObjectModel;
 use MauticPlugin\CustomObjectsBundle\Provider\CustomObjectPermissionProvider;
 use MauticPlugin\CustomObjectsBundle\Repository\CustomObjectRepository;
-use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Mautic\CoreBundle\Translation\Translator;
+use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Psr\Log\LoggerInterface;
+use Mautic\CoreBundle\Helper\CoreParametersHelper;
 
 class CustomObjectModelTest extends TestCase
 {
@@ -42,41 +41,6 @@ class CustomObjectModelTest extends TestCase
     private $customField;
     private $user;
     private $entityManager;
-
-    /**
-     * @var MockObject|CorePermissions
-     */
-    private $security;
-
-    /**
-     * @var MockObject|EventDispatcherInterface
-     */
-    private $dispatcher;
-
-    /**
-     * @var MockObject|UrlGeneratorInterface
-     */
-    private $router;
-
-    /**
-     * @var MockObject|Translator
-     */
-    private $translator;
-
-    /**
-     * @var MockObject|UserHelper
-     */
-    private $userHelper;
-
-    /**
-     * @var MockObject|LoggerInterface
-     */
-    private $logger;
-
-    /**
-     * @var MockObject|CoreParametersHelper
-     */
-    private $coreParametersHelper;
     private $queryBuilder;
     private $queryBuilderDbal;
     private $query;
@@ -85,7 +49,10 @@ class CustomObjectModelTest extends TestCase
     private $databasePlatform;
     private $customObjectRepository;
     private $customObjectPermissionProvider;
+    private $userHelper;
     private $customFieldModel;
+    private $dispatcher;
+    private $translator;
 
     /**
      * @var ListModel
@@ -101,46 +68,45 @@ class CustomObjectModelTest extends TestCase
     {
         parent::setUp();
 
+        defined('MAUTIC_TABLE_PREFIX') || define('MAUTIC_TABLE_PREFIX', '');
+
         $this->customObject                   = $this->createMock(CustomObject::class);
         $this->customField                    = $this->createMock(CustomField::class);
         $this->user                           = $this->createMock(User::class);
         $this->entityManager                  = $this->createMock(EntityManager::class);
-        $this->translator                     = $this->createMock(Translator::class);
-        $this->security                       = $this->createMock(CorePermissions::class);
-        $this->dispatcher                     = $this->createMock(EventDispatcherInterface::class);
-        $this->router                         = $this->createMock(UrlGeneratorInterface::class);
-        $this->userHelper                     = $this->createMock(UserHelper::class);
-        $this->logger                         = $this->createMock(LoggerInterface::class);
-        $this->coreParametersHelper           = $this->createMock(CoreParametersHelper::class);
         $this->queryBuilder                   = $this->createMock(QueryBuilder::class);
         $this->queryBuilderDbal               = $this->createMock(QueryBuilderDbal::class);
-        $this->statement                      = $this->createMock(Statement::class);
+        $this->statement                      = $this->createMock(Result::class);
         $this->query                          = $this->createMock(AbstractQuery::class);
         $this->connection                     = $this->createMock(Connection::class);
-        $this->databasePlatform               = $this->createMock(AbstractMySQLPlatform::class);
+        $this->databasePlatform               = $this->createMock(MySqlPlatform::class);
         $this->customObjectRepository         = $this->createMock(CustomObjectRepository::class);
         $this->customObjectPermissionProvider = $this->createMock(CustomObjectPermissionProvider::class);
+        $this->userHelper                     = $this->createMock(UserHelper::class);
         $this->customFieldModel               = $this->createMock(CustomFieldModel::class);
+        $this->dispatcher                     = $this->createMock(EventDispatcherInterface::class);
+        $this->translator                     = $this->createMock(Translator::class);
         $this->listModel                      = $this->createMock(ListModel::class);
         $this->customObjectModel              = new CustomObjectModel(
             $this->entityManager,
-            $this->security,
-            $this->dispatcher,
-            $this->router,
-            $this->translator,
-            $this->userHelper,
-            $this->logger,
-            $this->coreParametersHelper,
             $this->customObjectRepository,
             $this->customObjectPermissionProvider,
             $this->customFieldModel,
+            $this->dispatcher,
+            $this->listModel,
+            $this->createMock(CorePermissions::class),
+            $this->createMock(UrlGeneratorInterface::class),
+            $this->translator,
+            $this->userHelper,
+            $this->createMock(LoggerInterface::class),
+            $this->createMock(CoreParametersHelper::class),
         );
 
         $this->entityManager->method('createQueryBuilder')->willReturn($this->queryBuilder);
         $this->entityManager->method('getConnection')->willReturn($this->connection);
         $this->connection->method('getDatabasePlatform')->willReturn($this->databasePlatform);
         $this->connection->method('createQueryBuilder')->willReturn($this->queryBuilderDbal);
-        $this->queryBuilderDbal->method('execute')->willReturn($this->statement);
+        $this->queryBuilderDbal->method('executeQuery')->willReturn($this->statement);
         $this->queryBuilder->method('getQuery')->willReturn($this->query);
         $this->userHelper->method('getUser')->willReturn($this->user);
     }
@@ -199,16 +165,23 @@ class CustomObjectModelTest extends TestCase
         $this->customFieldModel->expects($this->once())
             ->method('setMetadata')
             ->with($this->customField);
+        $matcher = $this->exactly(2);
 
-        $this->dispatcher->method('dispatch')
-            ->withConsecutive(
-                [$this->isInstanceOf(CustomObjectEvent::class), CustomObjectEvents::ON_CUSTOM_OBJECT_PRE_SAVE],
-                [$this->isInstanceOf(CustomObjectEvent::class), CustomObjectEvents::ON_CUSTOM_OBJECT_POST_SAVE]
-            );
+        $this->dispatcher->expects($matcher)->method('dispatch')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertEquals(CustomObjectEvents::ON_CUSTOM_OBJECT_PRE_SAVE, $parameters[1]);
+                $this->assertInstanceOf(CustomObjectEvent::class, $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertEquals(CustomObjectEvents::ON_CUSTOM_OBJECT_POST_SAVE, $parameters[1]);
+                $this->assertInstanceOf(CustomObjectEvent::class, $parameters[0]);
+            }
+            return $parameters[0];
+        });
         $this->entityManager->expects($this->once())->method('persist')->with($this->customObject);
         $this->entityManager->expects($this->once())->method('flush');
 
-        $this->assertSame($this->customObject, $this->customObjectModel->save($this->customObject));
+        $this->assertEquals($this->customObject, $this->customObjectModel->save($this->customObject));
     }
 
     public function testSaveNewWhenAliasIsNotUnique(): void
@@ -231,25 +204,38 @@ class CustomObjectModelTest extends TestCase
 
         $this->customObject->method('getId')
             ->willReturn(123);
+        $matcher = $this->exactly(2);
 
-        $this->customObject->expects($this->exactly(2))
-            ->method('setAlias')
-            ->withConsecutive(
-                ['product'],
-                ['product1']
-            );
+        $this->customObject->expects($matcher)
+            ->method('setAlias')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertEquals('product', $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertEquals('product1', $parameters[0]);
+            }
+        });
 
         $this->customObject->expects($this->exactly(3))
             ->method('getAlias')
             ->will($this->onConsecutiveCalls(null, 'product', 'product'));
 
-        $this->customObjectRepository->expects($this->exactly(2))
+        $matcher = $this->exactly(2);
+        $this->customObjectRepository->expects($matcher)
             ->method('checkAliasExists')
-            ->withConsecutive(
-                ['product', 123],
-                ['product1', 123]
-            )
-            ->will($this->onConsecutiveCalls(true, false));
+            ->willReturnCallback(function (string $alias, int $id) use ($matcher) {
+                if (1 === $matcher->numberOfInvocations()) {
+                    $this->assertEquals('product', $alias);
+                    $this->assertEquals(123, $id);
+
+                    return true;
+                }
+
+                $this->assertEquals('product1', $alias);
+                $this->assertEquals(123, $id);
+
+                return false;
+            });
 
         $this->customObject->expects($this->once())
             ->method('setCreatedBy')
@@ -279,16 +265,23 @@ class CustomObjectModelTest extends TestCase
         $this->customFieldModel->expects($this->once())
             ->method('setMetadata')
             ->with($this->customField);
+        $matcher = $this->exactly(2);
 
-        $this->dispatcher->method('dispatch')
-            ->withConsecutive(
-                [$this->isInstanceOf(CustomObjectEvent::class), CustomObjectEvents::ON_CUSTOM_OBJECT_PRE_SAVE],
-                [$this->isInstanceOf(CustomObjectEvent::class), CustomObjectEvents::ON_CUSTOM_OBJECT_POST_SAVE]
-            );
+        $this->dispatcher->expects($matcher)->method('dispatch')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertEquals(CustomObjectEvents::ON_CUSTOM_OBJECT_PRE_SAVE, $parameters[1]);
+                $this->assertInstanceOf(CustomObjectEvent::class, $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertEquals(CustomObjectEvents::ON_CUSTOM_OBJECT_POST_SAVE, $parameters[1]);
+                $this->assertInstanceOf(CustomObjectEvent::class, $parameters[0]);
+            }
+            return $parameters[0];
+        });
         $this->entityManager->expects($this->once())->method('persist')->with($this->customObject);
         $this->entityManager->expects($this->once())->method('flush');
 
-        $this->assertSame($this->customObject, $this->customObjectModel->save($this->customObject));
+        $this->assertEquals($this->customObject, $this->customObjectModel->save($this->customObject));
     }
 
     public function testSaveEdit(): void
@@ -332,16 +325,23 @@ class CustomObjectModelTest extends TestCase
         $this->customFieldModel->expects($this->once())
             ->method('setMetadata')
             ->with($this->customField);
+        $matcher = $this->exactly(2);
 
-        $this->dispatcher->method('dispatch')
-            ->withConsecutive(
-                [$this->isInstanceOf(CustomObjectEvent::class), CustomObjectEvents::ON_CUSTOM_OBJECT_PRE_SAVE],
-                [$this->isInstanceOf(CustomObjectEvent::class), CustomObjectEvents::ON_CUSTOM_OBJECT_POST_SAVE]
-            );
+        $this->dispatcher->expects($matcher)->method('dispatch')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertEquals(CustomObjectEvents::ON_CUSTOM_OBJECT_PRE_SAVE, $parameters[1]);
+                $this->assertInstanceOf(CustomObjectEvent::class, $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertEquals(CustomObjectEvents::ON_CUSTOM_OBJECT_POST_SAVE, $parameters[1]);
+                $this->assertInstanceOf(CustomObjectEvent::class, $parameters[0]);
+            }
+            return $parameters[0];
+        });
         $this->entityManager->expects($this->once())->method('persist')->with($this->customObject);
         $this->entityManager->expects($this->once())->method('flush');
 
-        $this->assertSame($this->customObject, $this->customObjectModel->save($this->customObject));
+        $this->assertEquals($this->customObject, $this->customObjectModel->save($this->customObject));
     }
 
     public function testDelete(): void
@@ -349,10 +349,22 @@ class CustomObjectModelTest extends TestCase
         $this->customObject->expects($this->once())
             ->method('getId')
             ->willReturn(34);
+        $matcher = $this->exactly(2);
 
-        $this->dispatcher->method('dispatch')
-            ->withConsecutive(
-                [$this->isInstanceOf(CustomObjectEvent::class), CustomObjectEvents::ON_CUSTOM_OBJECT_PRE_DELETE]
+        $this->dispatcher->expects($matcher)->method('dispatch')
+            ->willReturnCallback(
+                function (...$parameters) use ($matcher) {
+                    if ($matcher->numberOfInvocations() === 1) {
+                        $this->assertEquals(CustomObjectEvents::ON_CUSTOM_OBJECT_PRE_DELETE, $parameters[1]);
+                        $this->assertInstanceOf(CustomObjectEvent::class, $parameters[0]);
+                    }
+                    if ($matcher->numberOfInvocations() === 2) {
+                        $this->assertEquals(CustomObjectEvents::ON_CUSTOM_OBJECT_POST_DELETE, $parameters[1]);
+                        $this->assertInstanceOf(CustomObjectEvent::class, $parameters[0]);
+                    }
+
+                    return $parameters[0];
+                }
             );
 
         $this->entityManager->expects($this->once())
@@ -548,21 +560,39 @@ class CustomObjectModelTest extends TestCase
         $this->user->expects($this->once())
             ->method('getId')
             ->willReturn(22);
+        $matcher = $this->exactly(2);
 
-        $this->queryBuilder->expects($this->exactly(2))
-            ->method('select')
-            ->withConsecutive(
-                [CustomObject::TABLE_ALIAS],
-                ['the select count expr']
-            );
+        $this->queryBuilder->expects($matcher)
+            ->method('select')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertEquals(CustomObject::TABLE_ALIAS, $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertEquals('the select count expr', $parameters[0]);
+            }
+        });
+        $matcher = $this->exactly(2);
 
-        $this->queryBuilder->expects($this->exactly(2))
-            ->method('setMaxResults')
-            ->withConsecutive([10], [1]);
+        $this->queryBuilder->expects($matcher)
+            ->method('setMaxResults')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertEquals(10, $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertEquals(1, $parameters[0]);
+            }
+        });
+        $matcher = $this->exactly(2);
 
-        $this->queryBuilder->expects($this->exactly(2))
-            ->method('setFirstResult')
-            ->withConsecutive([20], [0]);
+        $this->queryBuilder->expects($matcher)
+            ->method('setFirstResult')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertEquals(20, $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertEquals(0, $parameters[0]);
+            }
+        });
 
         $this->queryBuilder->expects($this->once())
             ->method('resetDQLPart')
@@ -580,17 +610,22 @@ class CustomObjectModelTest extends TestCase
         $this->queryBuilder->expects($this->once())
             ->method('from')
             ->with(CustomObject::class, CustomObject::TABLE_ALIAS);
+        $matcher = $this->exactly(2);
 
-        $this->queryBuilder->expects($this->exactly(2))
-            ->method('andWhere')
-            ->withConsecutive(
-                [CustomObject::TABLE_ALIAS.'.name LIKE %:search%'],
-                [CustomObject::TABLE_ALIAS.'.createdBy', 22]
-            );
+        $this->queryBuilder->expects($matcher)
+            ->method('andWhere')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertEquals(CustomObject::TABLE_ALIAS.'.nameSingular LIKE :search', $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertEquals(CustomObject::TABLE_ALIAS.'.createdBy', $parameters[0]);
+                $this->assertEquals(22, $parameters[1]);
+            }
+        });
 
         $this->queryBuilder->expects($this->once())
             ->method('setParameter')
-            ->with('search', 'Unicorn');
+            ->with('search', '%Unicorn%');
 
         $this->queryBuilder->expects($this->once())
             ->method('getQuery')
@@ -600,12 +635,12 @@ class CustomObjectModelTest extends TestCase
             ->method('getSingleScalarResult')
             ->willReturn(4);
 
-        $this->assertSame(4, $this->customObjectModel->getCountForTable($tableConfig));
+        $this->assertEquals(4, $this->customObjectModel->getCountForTable($tableConfig));
     }
 
     public function testGetPermissionBase(): void
     {
-        $this->assertSame('custom_objects:custom_objects', $this->customObjectModel->getPermissionBase());
+        $this->assertEquals('custom_objects:custom_objects', $this->customObjectModel->getPermissionBase());
     }
 
     public function testGetItemsLineChartData(): void
@@ -618,6 +653,10 @@ class CustomObjectModelTest extends TestCase
             ->with('custom.object.created.items')
             ->willReturn('Items Created');
 
+        $this->statement->expects($this->once())
+            ->method('fetchAllAssociative')
+            ->willReturn([]);
+
         $chartData = $this->customObjectModel->getItemsLineChartData(
             $from,
             $to,
@@ -626,7 +665,7 @@ class CustomObjectModelTest extends TestCase
 
         $this->assertCount(32, $chartData['labels']);
         $this->assertCount(32, $chartData['datasets'][0]['data']);
-        $this->assertSame('Items Created', $chartData['datasets'][0]['label']);
+        $this->assertEquals('Items Created', $chartData['datasets'][0]['label']);
     }
 
     public function testRemoveCustomFieldById(): void

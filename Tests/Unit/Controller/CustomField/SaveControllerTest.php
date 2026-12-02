@@ -5,6 +5,13 @@ declare(strict_types=1);
 namespace MauticPlugin\CustomObjectsBundle\Tests\Unit\Controller\CustomField;
 
 use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Persistence\ManagerRegistry;
+use Mautic\CoreBundle\Factory\ModelFactory;
+use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use Mautic\CoreBundle\Helper\UserHelper;
+use Mautic\CoreBundle\Security\Permissions\CorePermissions;
+use Mautic\CoreBundle\Service\FlashBag;
+use Mautic\CoreBundle\Translation\Translator;
 use MauticPlugin\CustomObjectsBundle\Controller\CustomField\SaveController;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomField;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomFieldFactory;
@@ -17,13 +24,16 @@ use MauticPlugin\CustomObjectsBundle\Model\CustomFieldModel;
 use MauticPlugin\CustomObjectsBundle\Model\CustomObjectModel;
 use MauticPlugin\CustomObjectsBundle\Provider\CustomFieldPermissionProvider;
 use MauticPlugin\CustomObjectsBundle\Provider\CustomFieldRouteProvider;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\FormFactory;
 use Symfony\Component\Form\FormInterface;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 class SaveControllerTest extends AbstractFieldControllerTest
 {
     private $formFactory;
+    private $translator;
     private $customFieldModel;
     private $customFieldFactory;
     private $permissionProvider;
@@ -37,29 +47,46 @@ class SaveControllerTest extends AbstractFieldControllerTest
         parent::setUp();
 
         $this->formFactory        = $this->createMock(FormFactory::class);
+        $this->translator         = $this->createMock(Translator::class);
+        $requestStack             = $this->createMock(RequestStack::class);
+        $requestStack->method('getCurrentRequest')->willReturn(new \Symfony\Component\HttpFoundation\Request());
         $this->customFieldModel   = $this->createMock(CustomFieldModel::class);
         $this->customFieldFactory = $this->createMock(CustomFieldFactory::class);
         $this->permissionProvider = $this->createMock(CustomFieldPermissionProvider::class);
         $this->fieldRouteProvider = $this->createMock(CustomFieldRouteProvider::class);
         $this->customObjectModel  = $this->createMock(CustomObjectModel::class);
         $this->form               = $this->createMock(FormInterface::class);
+
+        $this->saveController = new SaveController(
+            $this->formFactory,
+            $this->createMock(ManagerRegistry::class),
+            $this->createMock(ModelFactory::class),
+            $this->createMock(UserHelper::class),
+            $this->createMock(CoreParametersHelper::class),
+            $this->createMock(EventDispatcherInterface::class),
+            $this->translator,
+            $this->createMock(FlashBag::class),
+            $requestStack,
+            $this->createMock(CorePermissions::class),
+            $this->fieldRouteProvider,
+            $this->customFieldFactory,
+            $this->customObjectModel,
+            $this->customFieldModel,
+            $this->permissionProvider
+        );
+
+        $this->addSymfonyDependencies($this->saveController);
     }
 
     public function testRenderFormIfCustomFieldNotFound(): void
     {
-        $objectId     = 1;
-        $fieldId      = 2;
-        $fieldType    = 'text';
-        $panelId      = null;
-        $panelCount   = null;
+        $objectId   = 1;
+        $fieldId    = 2;
+        $fieldType  = 'text';
+        $panelId    = null;
+        $panelCount = null;
 
-        $this->createSaveController(
-            $objectId,
-            $fieldId,
-            $fieldType,
-            $panelId,
-            $panelCount
-        );
+        $request = $this->createRequestMock($objectId, $fieldId, $fieldType, $panelId, $panelCount);
 
         $this->customFieldModel->expects($this->once())
             ->method('fetchEntity')
@@ -68,14 +95,7 @@ class SaveControllerTest extends AbstractFieldControllerTest
         $this->permissionProvider->expects($this->never())
             ->method('canEdit');
 
-        $this->saveController->saveAction(
-            $this->formFactory,
-            $this->customFieldModel,
-            $this->customFieldFactory,
-            $this->permissionProvider,
-            $this->fieldRouteProvider,
-            $this->customObjectModel
-        );
+        $this->saveController->saveAction($request);
     }
 
     public function testRenderFormIfCustomFieldAccessDenied(): void
@@ -86,13 +106,7 @@ class SaveControllerTest extends AbstractFieldControllerTest
         $panelId    = null;
         $panelCount = null;
 
-        $this->createSaveController(
-            $objectId,
-            $fieldId,
-            $fieldType,
-            $panelId,
-            $panelCount
-        );
+        $request = $this->createRequestMock($objectId, $fieldId, $fieldType, $panelId, $panelCount);
 
         $this->customFieldModel->expects($this->once())
             ->method('fetchEntity')
@@ -105,14 +119,7 @@ class SaveControllerTest extends AbstractFieldControllerTest
 
         $this->expectException(AccessDeniedHttpException::class);
 
-        $this->saveController->saveAction(
-            $this->formFactory,
-            $this->customFieldModel,
-            $this->customFieldFactory,
-            $this->permissionProvider,
-            $this->fieldRouteProvider,
-            $this->customObjectModel
-        );
+        $this->saveController->saveAction($request);
     }
 
     public function testSaveActionEdit(): void
@@ -122,14 +129,6 @@ class SaveControllerTest extends AbstractFieldControllerTest
         $fieldType  = 'text';
         $panelId    = null;
         $panelCount = null;
-
-        $this->createSaveController(
-            $objectId,
-            $fieldId,
-            $fieldType,
-            $panelId,
-            $panelCount
-        );
 
         $customObject = $this->createMock(CustomObject::class);
         $customObject->expects($this->once())
@@ -143,15 +142,7 @@ class SaveControllerTest extends AbstractFieldControllerTest
             ['custom_field', null, []],
             ['panelId', null, $panelCount],
         ];
-
-        $this->createSaveController(
-            $objectId,
-            $fieldId,
-            $fieldType,
-            $panelId,
-            $panelCount,
-            $mapExtras
-        );
+        $request = $this->createRequestMock($objectId, $fieldId, $fieldType, $panelId, $panelCount, $mapExtras);
 
         $this->customObjectModel->expects($this->once())
             ->method('fetchEntity')
@@ -184,7 +175,7 @@ class SaveControllerTest extends AbstractFieldControllerTest
 
         $this->form->expects($this->once())
             ->method('handleRequest')
-            ->with($this->requestStack->getCurrentRequest());
+            ->with($request);
 
         $this->form->expects($this->once())
             ->method('isValid')
@@ -208,14 +199,7 @@ class SaveControllerTest extends AbstractFieldControllerTest
         $customObject->expects($this->once())
             ->method('setCustomFields');
 
-        $this->saveController->saveAction(
-            $this->formFactory,
-            $this->customFieldModel,
-            $this->customFieldFactory,
-            $this->permissionProvider,
-            $this->fieldRouteProvider,
-            $this->customObjectModel
-        );
+        $this->saveController->saveAction($request);
     }
 
     public function testSaveActionCreate(): void
@@ -225,14 +209,6 @@ class SaveControllerTest extends AbstractFieldControllerTest
         $fieldType  = 'text';
         $panelId    = null;
         $panelCount = null;
-
-        $this->createSaveController(
-            $objectId,
-            $fieldId,
-            $fieldType,
-            $panelId,
-            $panelCount
-        );
 
         $customObject = $this->createMock(CustomObject::class);
         $customObject->expects($this->once())
@@ -248,15 +224,7 @@ class SaveControllerTest extends AbstractFieldControllerTest
             ['panelCount', null, $panelCount],
             ['custom_field', null, []],
         ];
-
-        $this->createSaveController(
-            $objectId,
-            $fieldId,
-            $fieldType,
-            $panelId,
-            $panelCount,
-            $mapExtras
-        );
+        $request = $this->createRequestMock($objectId, $fieldId, $fieldType, $panelId, $panelCount, $mapExtras);
 
         $this->customObjectModel->expects($this->once())
             ->method('fetchEntity')
@@ -289,7 +257,7 @@ class SaveControllerTest extends AbstractFieldControllerTest
 
         $this->form->expects($this->once())
             ->method('handleRequest')
-            ->with($this->requestStack->getCurrentRequest());
+            ->with($request);
 
         $this->form->expects($this->once())
             ->method('isValid')
@@ -310,14 +278,7 @@ class SaveControllerTest extends AbstractFieldControllerTest
         $customObject->expects($this->once())
             ->method('setCustomFields');
 
-        $this->saveController->saveAction(
-            $this->formFactory,
-            $this->customFieldModel,
-            $this->customFieldFactory,
-            $this->permissionProvider,
-            $this->fieldRouteProvider,
-            $this->customObjectModel
-        );
+        $this->saveController->saveAction($request);
     }
 
     public function testInvalidPost(): void
@@ -339,15 +300,7 @@ class SaveControllerTest extends AbstractFieldControllerTest
             ['custom_field', null, []],
             ['custom_field', null, []],
         ];
-
-        $this->createSaveController(
-            $objectId,
-            $fieldId,
-            $fieldType,
-            $panelId,
-            $panelCount,
-            $mapExtras
-        );
+        $request = $this->createRequestMock($objectId, $fieldId, $fieldType, $panelId, $panelCount, $mapExtras);
 
         $this->customObjectModel->expects($this->once())
             ->method('fetchEntity')
@@ -376,52 +329,12 @@ class SaveControllerTest extends AbstractFieldControllerTest
 
         $this->form->expects($this->once())
             ->method('handleRequest')
-            ->with($this->requestStack->getCurrentRequest());
+            ->with($request);
 
         $this->form->expects($this->once())
             ->method('isValid')
             ->willReturn(false);
 
-        $this->saveController->saveAction(
-            $this->formFactory,
-            $this->customFieldModel,
-            $this->customFieldFactory,
-            $this->permissionProvider,
-            $this->fieldRouteProvider,
-            $this->customObjectModel
-        );
-    }
-
-    private function createSaveController(
-        ?int $objectId,
-        ?int $fieldId,
-        string $fieldType,
-        ?int $panelId = null,
-        ?int $panelCount = null,
-        array $mapExtras = []
-    ): void {
-        $this->requestStack  = $this->createRequestStackMock(
-            $objectId,
-            $fieldId,
-            $fieldType,
-            $panelId,
-            $panelCount,
-            $mapExtras
-        );
-
-        $this->saveController     = new SaveController(
-            $this->managerRegistry,
-            $this->mauticFactory,
-            $this->modelFactory,
-            $this->userHelper,
-            $this->coreParametersHelper,
-            $this->dispatcher,
-            $this->translator,
-            $this->flashBag,
-            $this->requestStack,
-            $this->security
-        );
-
-        $this->addSymfonyDependencies($this->saveController);
+        $this->saveController->saveAction($request);
     }
 }

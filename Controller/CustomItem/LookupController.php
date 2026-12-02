@@ -13,25 +13,28 @@ use MauticPlugin\CustomObjectsBundle\Exception\ForbiddenException;
 use MauticPlugin\CustomObjectsBundle\Model\CustomItemModel;
 use MauticPlugin\CustomObjectsBundle\Provider\CustomItemPermissionProvider;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Request;
-
+use Symfony\Component\HttpFoundation\RequestStack;
 class LookupController extends JsonController
 {
-    public function listAction(
-        Request $request,
-        CustomItemModel $customItemModel,
-        CustomItemPermissionProvider $permissionProvider,
-        FlashBag $flashBag,
-        int $objectId
-    ): JsonResponse {
+    public function __construct(
+        private RequestStack $requestStack,
+        private CustomItemModel $customItemModel,
+        private CustomItemPermissionProvider $permissionProvider,
+        private FlashBag $flashBag
+    ) {
+    }
+
+    public function listAction(int $objectId): JsonResponse
+    {
         try {
-            $permissionProvider->canViewAtAll($objectId);
+            $this->permissionProvider->canViewAtAll($objectId);
         } catch (ForbiddenException $e) {
-            $flashBag->add($e->getMessage(), [], FlashBag::LEVEL_ERROR);
+            $this->flashBag->add($e->getMessage(), [], FlashBag::LEVEL_ERROR);
 
             return $this->renderJson();
         }
 
+        $request          = $this->requestStack->getCurrentRequest();
         $search           = InputHelper::clean($request->get('filter'));
         $filterEntityId   = (int) $request->get('filterEntityId');
         $filterEntityType = InputHelper::clean($request->get('filterEntityType'));
@@ -41,6 +44,6 @@ class LookupController extends JsonController
         $tableConfig->addParameter('filterEntityType', $filterEntityType);
         $tableConfig->addParameter('filterEntityId', $filterEntityId);
 
-        return $this->renderJson(['items' => $customItemModel->getLookupData($tableConfig)]);
+        return $this->renderJson(['items' => $this->customItemModel->getLookupData($tableConfig)]);
     }
 }

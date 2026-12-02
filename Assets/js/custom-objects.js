@@ -160,7 +160,7 @@ CustomObjects = {
     },
 
     reloadItemsTable(customObjectId, currentEntityId, currentEntityType, tabId) {
-        CustomObjects.reloadItems(customObjectId, currentEntityId, currentEntityType, 0, '#'+tabId+'-container .custom-item-list');
+        CustomObjects.reloadItems(customObjectId, currentEntityId, currentEntityType, 0, '#'+tabId+'-container .custom-item-list', tabId);
     },
 
     initCustomItemTypeahead(input, customObjectId, onSelectCallback) {
@@ -247,7 +247,7 @@ CustomObjects = {
         });
     },
 
-    reloadItems(customObjectId, currentEntityId, currentEntityType, lookup, selector) {
+    reloadItems(customObjectId, currentEntityId, currentEntityType, lookup, selector, tabId) {
         mQuery.ajax({
             type: 'GET',
             url: mauticBaseUrl+'s/custom/object/'+customObjectId+'/item',
@@ -259,6 +259,11 @@ CustomObjects = {
             },
             success: function (response) {
                 mQuery(selector).html(response.newContent);
+
+                if (tabId && typeof response.count !== 'undefined' && response.count !== null) {
+                    mQuery('#'+tabId+'-count').text(response.count);
+                }
+
                 Mautic.onPageLoad(selector);
             },
             showLoadingBar: true

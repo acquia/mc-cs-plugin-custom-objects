@@ -4,26 +4,28 @@ declare(strict_types=1);
 
 namespace MauticPlugin\CustomObjectsBundle\Tests\Functional\EventListener;
 
-use Mautic\CoreBundle\Test\MauticMysqlTestCase;
-use Mautic\LeadBundle\Entity\Import;
+use DateTimeImmutable;
 use Mautic\LeadBundle\Entity\Lead;
-use Mautic\LeadBundle\Entity\LeadEventLog;
-use Mautic\LeadBundle\Event\ImportProcessEvent;
+use Mautic\LeadBundle\Entity\Import;
 use Mautic\LeadBundle\Model\LeadModel;
-use MauticPlugin\CustomObjectsBundle\Entity\CustomField;
+use Mautic\LeadBundle\Entity\LeadEventLog;
+use Mautic\CoreBundle\Test\MauticMysqlTestCase;
+use Mautic\LeadBundle\Event\ImportProcessEvent;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomItem;
+use MauticPlugin\CustomObjectsBundle\Entity\CustomField;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomObject;
-use MauticPlugin\CustomObjectsBundle\EventListener\ImportSubscriber;
-use MauticPlugin\CustomObjectsBundle\Exception\InvalidValueException;
-use MauticPlugin\CustomObjectsBundle\Model\CustomItemImportModel;
 use MauticPlugin\CustomObjectsBundle\Model\CustomItemModel;
 use MauticPlugin\CustomObjectsBundle\Model\CustomObjectModel;
 use MauticPlugin\CustomObjectsBundle\Provider\ConfigProvider;
-use MauticPlugin\CustomObjectsBundle\Provider\CustomItemPermissionProvider;
-use MauticPlugin\CustomObjectsBundle\Repository\CustomFieldRepository;
+use MauticPlugin\CustomObjectsBundle\Model\CustomItemImportModel;
+use MauticPlugin\CustomObjectsBundle\EventListener\ImportSubscriber;
+use MauticPlugin\CustomObjectsBundle\Exception\InvalidValueException;
 use MauticPlugin\CustomObjectsBundle\Repository\CustomItemRepository;
+use MauticPlugin\CustomObjectsBundle\Repository\CustomFieldRepository;
+use MauticPlugin\CustomObjectsBundle\Provider\CustomItemPermissionProvider;
+use MauticPlugin\CustomObjectsBundle\Provider\CustomObjectPermissionProvider;
 use MauticPlugin\CustomObjectsBundle\Tests\Functional\DataFixtures\Traits\CustomObjectsTrait;
-use Symfony\Contracts\Translation\TranslatorInterface;
+use Mautic\CoreBundle\Translation\Translator;
 
 class ImportSubscriberTest extends MauticMysqlTestCase
 {
@@ -42,7 +44,7 @@ class ImportSubscriberTest extends MauticMysqlTestCase
     {
         $jane         = $this->createContact('jane@doe.email');
         $john         = $this->createContact('john@doe.email');
-        $customObject = $this->createCustomObjectWithAllFields(self::$container, 'Import CI all fields test Custom Object');
+        $customObject = $this->createCustomObjectWithAllFields(self::getContainer(), 'Import CI all fields test Custom Object');
         $csvRow       = [
             'name'           => 'Import CI all fields test Custom Item',
             'contacts'       => "{$jane->getId()},{$john->getId()}",
@@ -61,8 +63,8 @@ class ImportSubscriberTest extends MauticMysqlTestCase
         ];
 
         $expectedValues                   = $csvRow;
-        $expectedValues['datetime']       = new \DateTimeImmutable('2019-03-04 12:35:09');
-        $expectedValues['date']           = new \DateTimeImmutable('2019-03-04 00:00:00');
+        $expectedValues['datetime']       = new DateTimeImmutable('2019-03-04 12:35:09');
+        $expectedValues['date']           = new DateTimeImmutable('2019-03-04 00:00:00');
         $expectedValues['multiselect']    = ['option_b', 'option_a'];
 
         // Import the custom item
@@ -99,8 +101,8 @@ class ImportSubscriberTest extends MauticMysqlTestCase
         $updateStatus = $this->importCsvRow($customObject, $editCsvRow);
 
         $expectedUpdatedValues                   = $editCsvRow;
-        $expectedUpdatedValues['datetime']       = new \DateTimeImmutable('2019-03-04 12:35:09');
-        $expectedUpdatedValues['date']           = new \DateTimeImmutable('2019-05-24 00:00:00');
+        $expectedUpdatedValues['datetime']       = new DateTimeImmutable('2019-03-04 12:35:09');
+        $expectedUpdatedValues['date']           = new DateTimeImmutable('2019-05-24 00:00:00');
         $expectedUpdatedValues['multiselect']    = ['option_b', 'option_a'];
 
         $this->assertTrue($updateStatus);
@@ -147,7 +149,7 @@ class ImportSubscriberTest extends MauticMysqlTestCase
 
         $jane         = $this->createContact('jane@doe.email');
         $john         = $this->createContact('john@doe.email');
-        $customObject = $this->createCustomObjectWithAllFields(self::$container, 'Import CI all fields test Custom Object', $configureFieldCallback);
+        $customObject = $this->createCustomObjectWithAllFields(self::getContainer(), 'Import CI all fields test Custom Object', $configureFieldCallback);
         $csvRow       = [
             'name'           => 'Import CI all fields test Custom Item',
             'contacts'       => "{$jane->getId()},{$john->getId()}",
@@ -166,8 +168,8 @@ class ImportSubscriberTest extends MauticMysqlTestCase
         ];
 
         $expectedValues                   = $csvRow;
-        $expectedValues['datetime']       = new \DateTimeImmutable('2019-03-04 12:35:09');
-        $expectedValues['date']           = new \DateTimeImmutable('2019-06-21 00:00:00');
+        $expectedValues['datetime']       = new DateTimeImmutable('2019-03-04 12:35:09');
+        $expectedValues['date']           = new DateTimeImmutable('2019-06-21 00:00:00');
         $expectedValues['multiselect']    = ['option_b'];
         $expectedValues['text']           = 'A default value';
 
@@ -320,25 +322,27 @@ class ImportSubscriberTest extends MauticMysqlTestCase
         });
 
         /** @var CustomObjectModel $customObjectModel */
-        $customObjectModel = self::$container->get('mautic.custom.model.object');
+        $customObjectModel = self::getContainer()->get('mautic.custom.model.object');
 
         /** @var CustomItemImportModel $customItemImportModel */
-        $customItemImportModel = self::$container->get('mautic.custom.model.import.item');
+        $customItemImportModel = self::getContainer()->get('mautic.custom.model.import.item');
 
         /** @var CustomFieldRepository $customFieldRepository */
-        $customFieldRepository = self::$container->get('custom_field.repository');
+        $customFieldRepository = self::getContainer()->get('custom_field.repository');
 
-        /** @var TranslatorInterface $translator */
-        $translator = self::$container->get('translator');
+        /** @var Translator $translator */
+        $translator = self::getContainer()->get('translator');
 
         $configProvider     = $this->createMock(ConfigProvider::class);
-        $permissionProvider = $this->createMock(CustomItemPermissionProvider::class);
+        $customItemPermissionProvider = $this->createMock(CustomItemPermissionProvider::class);
+        $customObjectPermissionProvider = $this->createMock(CustomObjectPermissionProvider::class);
 
         $importSubscriber = new ImportSubscriber(
             $customObjectModel,
             $customItemImportModel,
             $configProvider,
-            $permissionProvider,
+            $customItemPermissionProvider,
+            $customObjectPermissionProvider,
             $customFieldRepository,
             $translator
         );
@@ -347,7 +351,7 @@ class ImportSubscriberTest extends MauticMysqlTestCase
             ->method('pluginIsEnabled')
             ->willReturn(true);
 
-        $permissionProvider->expects($this->once())
+        $customItemPermissionProvider->expects($this->once())
             ->method('canCreate')
             ->with($customObject->getId());
 
@@ -366,10 +370,10 @@ class ImportSubscriberTest extends MauticMysqlTestCase
     private function getCustomItemByName(string $name): ?CustomItem
     {
         /** @var CustomItemRepository $customItemRepository */
-        $customItemRepository = self::$container->get('custom_item.repository');
+        $customItemRepository = self::getContainer()->get('custom_item.repository');
 
         /** @var CustomItemModel $customItemModel */
-        $customItemModel = self::$container->get('mautic.custom.model.item');
+        $customItemModel = self::getContainer()->get('mautic.custom.model.item');
 
         /** @var CustomItem $customItem */
         $customItem = $customItemRepository->findOneBy(['name' => $name]);
@@ -384,7 +388,7 @@ class ImportSubscriberTest extends MauticMysqlTestCase
     private function createContact(string $email): Lead
     {
         /** @var LeadModel $contactModel */
-        $contactModel = self::$container->get('mautic.lead.model.lead');
+        $contactModel = self::getContainer()->get('mautic.lead.model.lead');
         $contact      = new Lead();
         $contact->setEmail($email);
         $contactModel->saveEntity($contact);

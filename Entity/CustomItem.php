@@ -41,7 +41,6 @@ use Symfony\Component\Validator\Mapping\ClassMetadata;
  *     denormalizationContext={"groups"={"custom_item:write"}, "swagger_definition_name"="Write"}
  * )
  */
-#[\AllowDynamicProperties]
 class CustomItem extends FormEntity implements UniqueEntityInterface, UpsertInterface
 {
     use UpsertTrait;
@@ -50,9 +49,7 @@ class CustomItem extends FormEntity implements UniqueEntityInterface, UpsertInte
 
     /**
      * @var int|null
-     *
      * @Groups({"custom_item:read"})
-     *
      * @ApiProperty(
      *     attributes={
      *         "openapi_context"={
@@ -67,9 +64,7 @@ class CustomItem extends FormEntity implements UniqueEntityInterface, UpsertInte
 
     /**
      * @var string|null
-     *
      * @Groups({"custom_item:read", "custom_item:write"})
-     *
      * @ApiProperty(
      *     attributes={
      *         "openapi_context"={
@@ -84,15 +79,21 @@ class CustomItem extends FormEntity implements UniqueEntityInterface, UpsertInte
     private $name;
 
     /**
+     * @var CustomObject
+     * @ManyToOne(targetEntity="CustomObject")
+     * @JoinColumn(name="custom_object_id", referencedColumnName="id")
+     * @Groups({"custom_item:read", "custom_item:write"})
+     */
+    private $customObject;
+
+    /**
      * @var CustomItem|null
      */
     private $childCustomItem;
 
     /**
      * @var string|null
-     *
      * @Groups({"custom_item:read", "custom_item:write"})
-     *
      * @ApiProperty(
      *     attributes={
      *         "openapi_context"={
@@ -107,13 +108,9 @@ class CustomItem extends FormEntity implements UniqueEntityInterface, UpsertInte
 
     /**
      * @var Category|null
-     *
      * @ManyToOne(targetEntity="Category")
-     *
      * @JoinColumn(name="category_id", referencedColumnName="id")
-     *
      * @ApiProperty(readableLink=false, writableLink=false)
-     *
      * @Groups({"custom_item:read", "custom_item:write"})
      **/
     private $category;
@@ -125,7 +122,6 @@ class CustomItem extends FormEntity implements UniqueEntityInterface, UpsertInte
 
     /**
      * @var array
-     *
      * @ApiProperty(
      *     attributes={
      *         "openapi_context"={
@@ -152,7 +148,6 @@ class CustomItem extends FormEntity implements UniqueEntityInterface, UpsertInte
      *         }
      *     }
      * )
-     *
      * @Groups({"custom_item:read", "custom_item:write"})
      */
     private $fieldValues;
@@ -179,17 +174,9 @@ class CustomItem extends FormEntity implements UniqueEntityInterface, UpsertInte
 
     private ?string $uniqueHash = null;
 
-    public function __construct(/**
-     * @var CustomObject
-     *
-     * @ManyToOne(targetEntity="CustomObject")
-     *
-     * @JoinColumn(name="custom_object_id", referencedColumnName="id")
-     *
-     * @Groups({"custom_item:read", "custom_item:write"})
-     */
-        private CustomObject $customObject
-    ) {
+    public function __construct(CustomObject $customObject)
+    {
+        $this->customObject              = $customObject;
         $this->customFieldValues         = new ArrayCollection();
         $this->contactReferences         = new ArrayCollection();
         $this->companyReferences         = new ArrayCollection();
@@ -237,14 +224,14 @@ class CustomItem extends FormEntity implements UniqueEntityInterface, UpsertInte
 
         $builder->addBigIntIdField();
         $builder->addCategory();
-        $builder->addField('name', Types::STRING);
-        $builder->addNullableField('language', Types::STRING, 'lang');
+        $builder->addField('name', 'string');
+        $builder->addNullableField('language', 'string', 'lang');
     }
 
     public static function loadValidatorMetadata(ClassMetadata $metadata): void
     {
         $metadata->addPropertyConstraint('name', new Assert\NotBlank());
-        $metadata->addPropertyConstraint('name', new Assert\Length(['max' => 255]));
+        $metadata->addPropertyConstraint('name', new Assert\Length(null, null, 255));
     }
 
     /**
@@ -254,12 +241,14 @@ class CustomItem extends FormEntity implements UniqueEntityInterface, UpsertInte
     {
         foreach ($data as $property => $value) {
             $camelCaseProperty          = lcfirst(ucwords($property, '_'));
-            // $this->__set($camelCaseProperty, $value);
             $this->{$camelCaseProperty} = $value;
         }
     }
 
-    public function getId(): int
+    /**
+     * @return int|null
+     */
+    public function getId()
     {
         return (int) $this->id;
     }
@@ -267,7 +256,7 @@ class CustomItem extends FormEntity implements UniqueEntityInterface, UpsertInte
     /**
      * @param string|null $name
      */
-    public function setName($name): void
+    public function setName($name)
     {
         $this->isChanged('name', $name);
         $this->name = $name;
@@ -305,7 +294,7 @@ class CustomItem extends FormEntity implements UniqueEntityInterface, UpsertInte
     /**
      * @param Category|null $category
      */
-    public function setCategory($category): void
+    public function setCategory($category)
     {
         $this->isChanged('category', $category ? $category : null);
         $this->category = $category;
@@ -322,7 +311,7 @@ class CustomItem extends FormEntity implements UniqueEntityInterface, UpsertInte
     /**
      * @param string|null $language
      */
-    public function setLanguage($language): void
+    public function setLanguage($language)
     {
         $this->isChanged('language', $language);
         $this->language = $language;
@@ -357,13 +346,19 @@ class CustomItem extends FormEntity implements UniqueEntityInterface, UpsertInte
     /**
      * @param CustomFieldValueInterface $customFieldValue
      */
-    public function addCustomFieldValue($customFieldValue): void
+    public function addCustomFieldValue($customFieldValue)
     {
         if (null === $this->customFieldValues) {
             $this->customFieldValues = new ArrayCollection();
         }
 
-        $this->customFieldValues->set($customFieldValue->getCustomField()->getId(), $customFieldValue);
+        $customField = $customFieldValue->getCustomField();
+
+        if (null === $customField || null === $customField->getId()) {
+            return;
+        }
+
+        $this->customFieldValues->set($customField->getId(), $customFieldValue);
     }
 
     /**
@@ -371,13 +366,13 @@ class CustomItem extends FormEntity implements UniqueEntityInterface, UpsertInte
      *
      * @throws NotFoundException
      */
-    public function setCustomFieldValues($values): void
+    public function setCustomFieldValues($values)
     {
         foreach ($values as $fieldName => $fieldValue) {
             try {
                 $customFieldValue = $this->findCustomFieldValueForFieldAlias((string) $fieldName);
                 $customFieldValue->setValue($fieldValue);
-            } catch (NotFoundException) {
+            } catch (NotFoundException $e) {
                 $this->createNewCustomFieldValueByFieldAlias((string) $fieldName, $fieldValue);
             }
         }
@@ -387,7 +382,7 @@ class CustomItem extends FormEntity implements UniqueEntityInterface, UpsertInte
     /**
      * Called when the custom field values are loaded from the database.
      */
-    public function createFieldValuesSnapshot(): void
+    public function createFieldValuesSnapshot()
     {
         foreach ($this->customFieldValues as $customFieldValue) {
             $this->initialCustomFieldValues[$customFieldValue->getCustomField()->getId()] = $customFieldValue->getValue();
@@ -397,7 +392,7 @@ class CustomItem extends FormEntity implements UniqueEntityInterface, UpsertInte
     /**
      * Called before CustomItemSave. It will record changes that happened for custom field values.
      */
-    public function recordCustomFieldValueChanges(): void
+    public function recordCustomFieldValueChanges()
     {
         foreach ($this->customFieldValues as $customFieldValue) {
             $customFieldId = $customFieldValue->getCustomField()->getId();
@@ -456,7 +451,7 @@ class CustomItem extends FormEntity implements UniqueEntityInterface, UpsertInte
             try {
                 $customFieldValue = $this->findCustomFieldValueForFieldId((int) $value['id']);
                 $customFieldValue->setValue($value['value']);
-            } catch (NotFoundException) {
+            } catch (NotFoundException $e) {
                 $this->createNewCustomFieldValueByFieldId((int) $value['id'], $value['value']);
             }
         }
@@ -499,10 +494,9 @@ class CustomItem extends FormEntity implements UniqueEntityInterface, UpsertInte
      */
     public function findCustomFieldValueForFieldAlias($customFieldAlias)
     {
-        $filteredValues = $this->customFieldValues->filter(
-            function (CustomFieldValueInterface $customFieldValue) use ($customFieldAlias): bool {
-                return $customFieldValue->getCustomField()->getAlias() === $customFieldAlias;
-            });
+        $filteredValues = $this->customFieldValues->filter(function (CustomFieldValueInterface $customFieldValue) use ($customFieldAlias) {
+            return $customFieldValue->getCustomField()->getAlias() === $customFieldAlias;
+        });
 
         if (!$filteredValues->count()) {
             throw new NotFoundException("Custom Field Value for alias = {$customFieldAlias} was not found.");
@@ -515,7 +509,7 @@ class CustomItem extends FormEntity implements UniqueEntityInterface, UpsertInte
     {
         /** @var CustomItemXrefCustomItem|null $childXref */
         $childXref = $this->getCustomItemLowerReferences()
-            ->filter(function (CustomItemXrefCustomItem $xref): bool {
+            ->filter(function (CustomItemXrefCustomItem $xref) {
                 // The child custom item's object must have the same ID as the current custom item child object.
                 return $xref->getCustomItemLinkedTo($this)->getCustomObject()->getMasterObject()->getId() === $this->getCustomObject()->getId();
             })->first();
@@ -571,10 +565,10 @@ class CustomItem extends FormEntity implements UniqueEntityInterface, UpsertInte
 
     public function setDefaultValuesForMissingFields(): void
     {
-        $this->getCustomObject()->getCustomFields()->map(function (CustomField $customField): void {
+        $this->getCustomObject()->getCustomFields()->map(function (CustomField $customField) {
             try {
                 $this->findCustomFieldValueForFieldId($customField->getId());
-            } catch (NotFoundException) {
+            } catch (NotFoundException $e) {
                 $this->addCustomFieldValue(
                     $customField->getTypeObject()->createValueEntity($customField, $this, $customField->getDefaultValue())
                 );
@@ -585,7 +579,7 @@ class CustomItem extends FormEntity implements UniqueEntityInterface, UpsertInte
     /**
      * @param CustomItemXrefInterface $reference
      */
-    public function addContactReference($reference): void
+    public function addContactReference($reference)
     {
         $this->contactReferences->add($reference);
     }
@@ -601,7 +595,7 @@ class CustomItem extends FormEntity implements UniqueEntityInterface, UpsertInte
     /**
      * @param CustomItemXrefInterface $reference
      */
-    public function addCompanyReference($reference): void
+    public function addCompanyReference($reference)
     {
         $this->companyReferences->add($reference);
     }
@@ -617,7 +611,7 @@ class CustomItem extends FormEntity implements UniqueEntityInterface, UpsertInte
     /**
      * @param CustomItemXrefInterface $reference
      */
-    public function addCustomItemReference($reference): void
+    public function addCustomItemReference($reference)
     {
         $this->customItemLowerReferences->add($reference);
     }
@@ -632,12 +626,16 @@ class CustomItem extends FormEntity implements UniqueEntityInterface, UpsertInte
 
     public function getRelationsByType(string $entityType): Collection
     {
-        return match ($entityType) {
-            'contact'    => $this->getContactReferences(),
-            'company'    => $this->getCompanyReferences(),
-            'customItem' => $this->getCustomItemLowerReferences(),
-            default      => new ArrayCollection([]),
-        };
+        switch ($entityType) {
+            case 'contact':
+                return $this->getContactReferences();
+            case 'company':
+                return $this->getCompanyReferences();
+            case 'customItem':
+                return $this->getCustomItemLowerReferences();
+            default:
+                return new ArrayCollection([]);
+        }
     }
 
     public function getUniqueHash(): ?string
@@ -665,7 +663,7 @@ class CustomItem extends FormEntity implements UniqueEntityInterface, UpsertInte
             $uniqueIdentifierFieldAlias              = $uniqueIdentifierField->getAlias();
             $uniqueHash[$uniqueIdentifierFieldAlias] = $this->findCustomFieldValueForFieldAlias($uniqueIdentifierFieldAlias)->getValue();
         }
-        // To prevent creation of duplicates (in case of multiple unique ID fields) due to the order of key-values in the array
+        //To prevent creation of duplicates (in case of multiple unique ID fields) due to the order of key-values in the array
         // Eg. {id => 1, name => "Jay"} and {name => "Jay", id => 1} are duplicates
         ksort($uniqueHash);
 

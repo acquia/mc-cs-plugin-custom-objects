@@ -9,7 +9,10 @@ use Symfony\Component\Form\DataTransformerInterface;
 
 class CsvTransformer implements DataTransformerInterface
 {
-    private CsvHelper $csvHelper;
+    /**
+     * @var CsvHelper
+     */
+    private $csvHelper;
 
     public function __construct()
     {
@@ -19,7 +22,7 @@ class CsvTransformer implements DataTransformerInterface
     /**
      * {@inheritdoc}
      */
-    public function transform($value)
+    public function transform(mixed $value): mixed
     {
         if (empty($value)) {
             return '';
@@ -35,7 +38,7 @@ class CsvTransformer implements DataTransformerInterface
     /**
      * {@inheritdoc}
      */
-    public function reverseTransform($value)
+    public function reverseTransform(mixed $value): mixed
     {
         if (empty($value)) {
             return [];

@@ -26,8 +26,14 @@ class CustomObjectRouteProvider
 
     public const ROUTE_LINK   = 'mautic_custom_object_link';
 
-    public function __construct(private RouterInterface $router)
+    /**
+     * @var RouterInterface
+     */
+    private $router;
+
+    public function __construct(RouterInterface $router)
     {
+        $this->router = $router;
     }
 
     public function buildListRoute(int $page = 1): string
@@ -50,6 +56,9 @@ class CustomObjectRouteProvider
         return $this->router->generate(static::ROUTE_NEW);
     }
 
+    /**
+     * @param int $id
+     */
     public function buildEditRoute(?int $id = null): string
     {
         return $this->router->generate(static::ROUTE_EDIT, ['objectId' => $id]);

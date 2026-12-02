@@ -4,19 +4,43 @@ declare(strict_types=1);
 
 namespace MauticPlugin\CustomObjectsBundle\Helper;
 
-use Mautic\CoreBundle\Helper\CoreParametersHelper;
-use Mautic\CoreBundle\Service\FlashBag;
 use Symfony\Component\Routing\Router;
-use Symfony\Contracts\Translation\TranslatorInterface;
+use Mautic\CoreBundle\Service\FlashBag;
+use Mautic\CoreBundle\Translation\Translator;
+use Mautic\CoreBundle\Helper\CoreParametersHelper;
 
 class LockFlashMessageHelper
 {
+    /**
+     * @var CoreParametersHelper
+     */
+    private $coreParametersHelper;
+
+    /**
+     * @var Translator
+     */
+    private $translator;
+
+    /**
+     * @var FlashBag
+     */
+    private $flashBag;
+
+    /**
+     * @var Router
+     */
+    private $router;
+
     public function __construct(
-        private CoreParametersHelper $coreParametersHelper,
-        private TranslatorInterface $translator,
-        private FlashBag $flashBag,
-        private Router $router
+        CoreParametersHelper $coreParametersHelper,
+        Translator $translator,
+        FlashBag $flashBag,
+        Router $router
     ) {
+        $this->coreParametersHelper = $coreParametersHelper;
+        $this->translator           = $translator;
+        $this->flashBag             = $flashBag;
+        $this->router               = $router;
     }
 
     /**

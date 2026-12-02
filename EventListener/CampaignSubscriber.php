@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace MauticPlugin\CustomObjectsBundle\EventListener;
 
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\Exception;
 use Doctrine\DBAL\Query\QueryBuilder;
 use Mautic\CampaignBundle\CampaignEvents;
 use Mautic\CampaignBundle\Event\CampaignBuilderEvent;
@@ -16,6 +15,7 @@ use Mautic\LeadBundle\Segment\Query\QueryBuilder as SegmentQueryBuilder;
 use MauticPlugin\CustomObjectsBundle\CustomItemEvents;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomField;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomItem;
+use MauticPlugin\CustomObjectsBundle\Exception\InvalidArgumentException;
 use MauticPlugin\CustomObjectsBundle\Exception\InvalidSegmentFilterException;
 use MauticPlugin\CustomObjectsBundle\Exception\NotFoundException;
 use MauticPlugin\CustomObjectsBundle\Form\Type\CampaignActionLinkType;
@@ -30,23 +30,71 @@ use MauticPlugin\CustomObjectsBundle\Repository\DbalQueryTrait;
 use MauticPlugin\CustomObjectsBundle\Segment\Query\Filter\QueryFilterFactory;
 use MauticPlugin\CustomObjectsBundle\Segment\Query\UnionQueryContainer;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
-use Symfony\Contracts\Translation\TranslatorInterface;
+use Mautic\CoreBundle\Translation\Translator;
 
 class CampaignSubscriber implements EventSubscriberInterface
 {
     use DbalQueryTrait;
     use QueryBuilderManipulatorTrait;
 
+    /**
+     * @var Translator
+     */
+    private $translator;
+
+    /**
+     * @var CustomFieldModel
+     */
+    private $customFieldModel;
+
+    /**
+     * @var CustomObjectModel
+     */
+    private $customObjectModel;
+
+    /**
+     * @var CustomItemModel
+     */
+    private $customItemModel;
+
+    /**
+     * @var ConfigProvider
+     */
+    private $configProvider;
+
+    /**
+     * @var QueryFilterHelper
+     */
+    private $queryFilterHelper;
+
+    /**
+     * @var QueryFilterFactory
+     */
+    private $queryFilterFactory;
+
+    /**
+     * @var Connection
+     */
+    private $connection;
+
     public function __construct(
-        private CustomFieldModel $customFieldModel,
-        private CustomObjectModel $customObjectModel,
-        private CustomItemModel $customItemModel,
-        private TranslatorInterface $translator,
-        private ConfigProvider $configProvider,
-        private QueryFilterHelper $queryFilterHelper,
-        private QueryFilterFactory $queryFilterFactory,
-        private Connection $connection
+        CustomFieldModel $customFieldModel,
+        CustomObjectModel $customObjectModel,
+        CustomItemModel $customItemModel,
+        Translator $translator,
+        ConfigProvider $configProvider,
+        QueryFilterHelper $queryFilterHelper,
+        QueryFilterFactory $queryFilterFactory,
+        Connection $connection
     ) {
+        $this->customFieldModel   = $customFieldModel;
+        $this->customObjectModel  = $customObjectModel;
+        $this->customItemModel    = $customItemModel;
+        $this->translator         = $translator;
+        $this->configProvider     = $configProvider;
+        $this->queryFilterHelper  = $queryFilterHelper;
+        $this->queryFilterFactory = $queryFilterFactory;
+        $this->connection         = $connection;
     }
 
     /**
@@ -91,8 +139,8 @@ class CampaignSubscriber implements EventSubscriberInterface
                 'description'     => $this->translator->trans('custom.item.events.field.value_descr', ['%customObject%' => $customObject->getNameSingular()]),
                 'eventName'       => CustomItemEvents::ON_CAMPAIGN_TRIGGER_CONDITION,
                 'formType'        => CampaignConditionFieldValueType::class,
-                'formTheme'       => '@MauticForm/FormTheme/FieldValueCondition/_campaignevent_form_field_value_widget.html.twig',
-                'formTypeOptions' => ['customObjectId' => $customObject->getId()],
+                'formTheme'       => '@CustomObjects/FormTheme/FieldValueCondition/_campaignevent_custom_item_field_value_widget.html.twig',
+                'formTypeOptions' => ['customObject' => $customObject]
             ]);
         }
     }
@@ -108,32 +156,46 @@ class CampaignSubscriber implements EventSubscriberInterface
         }
 
         $eventConfig        = $event->getConfig();
-        $linkCustomItemId   = (int) ArrayHelper::getValue('linkCustomItemId', $eventConfig);
-        $unlinkCustomItemId = (int) ArrayHelper::getValue('unlinkCustomItemId', $eventConfig);
+        $linkCustomItemIds   = ArrayHelper::getValue('linkCustomItemName', $eventConfig);
+        $unlinkCustomItemIds = ArrayHelper::getValue('unlinkCustomItemName', $eventConfig);
         $contactId          = (int) $event->getLead()->getId();
 
-        if ($linkCustomItemId) {
+        $linkCustomItemIds = (!is_null($linkCustomItemIds) && !empty(trim($linkCustomItemIds))) ? explode(',', $linkCustomItemIds) : [];
+        $unlinkCustomItemIds = (!is_null($unlinkCustomItemIds) && !empty(trim($unlinkCustomItemIds))) ? explode(',', $unlinkCustomItemIds) : [];
+        
+        /**
+         * @var int[] $linkCustomItemIds
+         * User can provide a comma separated list of custom item IDs to link to the contact.
+         */
+        foreach ($linkCustomItemIds as $linkCustomItemId) {
             try {
-                $customItem = $this->customItemModel->fetchEntity($linkCustomItemId);
+                $customItem = $this->customItemModel->fetchEntity((int) $linkCustomItemId);
                 $this->customItemModel->linkEntity($customItem, 'contact', $contactId);
-            } catch (NotFoundException) {
+            } catch (NotFoundException $e) {
                 // Do nothing if the custom item doesn't exist anymore.
+                continue;
             }
         }
 
-        if ($unlinkCustomItemId) {
+        /**
+         * @var int[] $unlinkCustomItemIds
+         * User can provide a comma separated list of custom item IDs to unlink from the contact.
+         */
+        foreach ($unlinkCustomItemIds as $unlinkCustomItemId) {
             try {
-                $customItem = $this->customItemModel->fetchEntity($unlinkCustomItemId);
+                $customItem = $this->customItemModel->fetchEntity((int) $unlinkCustomItemId);
                 $this->customItemModel->unlinkEntity($customItem, 'contact', $contactId);
-            } catch (NotFoundException) {
+            } catch (NotFoundException $e) {
                 // Do nothing if the custom item doesn't exist anymore.
+                continue;
             }
         }
     }
 
     /**
      * @throws NotFoundException
-     * @throws InvalidSegmentFilterException|Exception
+     * @throws InvalidArgumentException
+     * @throws InvalidSegmentFilterException
      */
     public function onCampaignTriggerCondition(CampaignExecutionEvent $event): void
     {
@@ -155,7 +217,7 @@ class CampaignSubscriber implements EventSubscriberInterface
 
         try {
             $customField = $this->customFieldModel->fetchEntity((int) $event->getConfig()['field']);
-        } catch (NotFoundException) {
+        } catch (NotFoundException $e) {
             $event->setResult(false);
 
             return;

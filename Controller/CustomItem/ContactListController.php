@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace MauticPlugin\CustomObjectsBundle\Controller\CustomItem;
 
-use Mautic\CoreBundle\Controller\CommonController;
-use Mautic\CoreBundle\Factory\PageHelperFactoryInterface;
-use Mautic\LeadBundle\Controller\EntityContactsTrait;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Mautic\CoreBundle\Controller\CommonController;
+use Mautic\LeadBundle\Controller\EntityContactsTrait;
+use Mautic\CoreBundle\Factory\PageHelperFactoryInterface;
 
 class ContactListController extends CommonController
 {
@@ -21,8 +21,8 @@ class ContactListController extends CommonController
         Request $request,
         PageHelperFactoryInterface $pageHelperFactory,
         int $objectId,
-        int $page = 1
-    ): Response {
+        int $page = 1): Response
+    {
         return $this->generateContactsGrid(
             $request,
             $pageHelperFactory,

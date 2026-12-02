@@ -11,8 +11,14 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 
 class SegmentFilterDecoratorDelegateSubscriber implements EventSubscriberInterface
 {
-    public function __construct(private MultiselectDecorator $multiselectDecorator)
+    /**
+     * @var MultiselectDecorator
+     */
+    private $multiselectDecorator;
+
+    public function __construct(MultiselectDecorator $multiselectDecorator)
     {
+        $this->multiselectDecorator = $multiselectDecorator;
     }
 
     /**

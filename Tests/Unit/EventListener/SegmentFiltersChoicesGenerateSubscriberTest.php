@@ -26,7 +26,7 @@ use MauticPlugin\CustomObjectsBundle\Tests\ProjectVersionTrait;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Contracts\Translation\TranslatorInterface;
+use Mautic\CoreBundle\Translation\Translator;
 
 class SegmentFiltersChoicesGenerateSubscriberTest extends TestCase
 {
@@ -38,7 +38,7 @@ class SegmentFiltersChoicesGenerateSubscriberTest extends TestCase
     private $customObjectRepository;
 
     /**
-     * @var MockObject|TranslatorInterface
+     * @var MockObject|Translator
      */
     private $translator;
 
@@ -77,7 +77,7 @@ class SegmentFiltersChoicesGenerateSubscriberTest extends TestCase
         parent::setUp();
 
         $this->customObjectRepository = $this->createMock(CustomObjectRepository::class);
-        $this->translator             = $this->createMock(TranslatorInterface::class);
+        $this->translator             = $this->createMock(Translator::class);
         $this->configProvider         = $this->createMock(ConfigProvider::class);
         $this->fieldTypeProvider      = $this->createMock(CustomFieldTypeProvider::class);
         $this->filterOperatorProvider = $this->createMock(FilterOperatorProviderInterface::class);
@@ -128,111 +128,111 @@ class SegmentFiltersChoicesGenerateSubscriberTest extends TestCase
 
         $allOperators = [
             '=' => [
-                'label'       => 'equals',
-                'expr'        => 'eq',
-                'negate_expr' => 'neq',
-            ],
+                    'label'       => 'equals',
+                    'expr'        => 'eq',
+                    'negate_expr' => 'neq',
+                ],
             '!=' => [
-                'label'       => 'not equal',
-                'expr'        => 'neq',
-                'negate_expr' => 'eq',
-            ],
+                    'label'       => 'not equal',
+                    'expr'        => 'neq',
+                    'negate_expr' => 'eq',
+                ],
             'gt' => [
-                'label'       => 'greater than',
-                'expr'        => 'gt',
-                'negate_expr' => 'lt',
-            ],
+                    'label'       => 'greater than',
+                    'expr'        => 'gt',
+                    'negate_expr' => 'lt',
+                ],
             'gte' => [
-                'label'       => 'greater than or equal',
-                'expr'        => 'gte',
-                'negate_expr' => 'lt',
-            ],
+                    'label'       => 'greater than or equal',
+                    'expr'        => 'gte',
+                    'negate_expr' => 'lt',
+                ],
             'lt' => [
-                'label'       => 'less than',
-                'expr'        => 'lt',
-                'negate_expr' => 'gt',
-            ],
+                    'label'       => 'less than',
+                    'expr'        => 'lt',
+                    'negate_expr' => 'gt',
+                ],
             'lte' => [
-                'label'       => 'less than or equal',
-                'expr'        => 'lte',
-                'negate_expr' => 'gt',
-            ],
+                    'label'       => 'less than or equal',
+                    'expr'        => 'lte',
+                    'negate_expr' => 'gt',
+                ],
             'empty' => [
-                'label'       => 'empty',
-                'expr'        => 'empty',
-                'negate_expr' => 'notEmpty',
-            ],
+                    'label'       => 'empty',
+                    'expr'        => 'empty',
+                    'negate_expr' => 'notEmpty',
+                ],
             '!empty' => [
-                'label'       => 'not empty',
-                'expr'        => 'notEmpty',
-                'negate_expr' => 'empty',
-            ],
+                    'label'       => 'not empty',
+                    'expr'        => 'notEmpty',
+                    'negate_expr' => 'empty',
+                ],
             'like' => [
-                'label'       => 'like',
-                'expr'        => 'like',
-                'negate_expr' => 'notLike',
-            ],
+                    'label'       => 'like',
+                    'expr'        => 'like',
+                    'negate_expr' => 'notLike',
+                ],
             '!like' => [
-                'label'       => 'not like',
-                'expr'        => 'notLike',
-                'negate_expr' => 'like',
-            ],
+                    'label'       => 'not like',
+                    'expr'        => 'notLike',
+                    'negate_expr' => 'like',
+                ],
             'between' => [
-                'label'       => 'between',
-                'expr'        => 'between',
-                'negate_expr' => 'notBetween',
-            ],
+                    'label'       => 'between',
+                    'expr'        => 'between',
+                    'negate_expr' => 'notBetween',
+                ],
             '!between' => [
-                'label'       => 'not between',
-                'expr'        => 'notBetween',
-                'negate_expr' => 'between',
-            ],
+                    'label'       => 'not between',
+                    'expr'        => 'notBetween',
+                    'negate_expr' => 'between',
+                ],
             'in' => [
-                'label'       => 'including',
-                'expr'        => 'in',
-                'negate_expr' => 'notIn',
-            ],
+                    'label'       => 'including',
+                    'expr'        => 'in',
+                    'negate_expr' => 'notIn',
+                ],
             '!in' => [
-                'label'       => 'excluding',
-                'expr'        => 'notIn',
-                'negate_expr' => 'in',
-            ],
+                    'label'       => 'excluding',
+                    'expr'        => 'notIn',
+                    'negate_expr' => 'in',
+                ],
             'regexp' => [
-                'label'       => 'regexp',
-                'expr'        => 'regexp',
-                'negate_expr' => 'notRegexp',
-            ],
+                    'label'       => 'regexp',
+                    'expr'        => 'regexp',
+                    'negate_expr' => 'notRegexp',
+                ],
             '!regexp' => [
-                'label'       => 'not regexp',
-                'expr'        => 'notRegexp',
-                'negate_expr' => 'regexp',
-            ],
+                    'label'       => 'not regexp',
+                    'expr'        => 'notRegexp',
+                    'negate_expr' => 'regexp',
+                ],
             'date' => [
-                'label'       => 'date',
-                'expr'        => 'date',
-                'negate_expr' => 'date',
-                'hide'        => true,
-            ],
+                    'label'       => 'date',
+                    'expr'        => 'date',
+                    'negate_expr' => 'date',
+                    'hide'        => true,
+                ],
             'startsWith' => [
-                'label'       => 'starts with',
-                'expr'        => 'startsWith',
-                'negate_expr' => 'startsWith',
-            ],
+                    'label'       => 'starts with',
+                    'expr'        => 'startsWith',
+                    'negate_expr' => 'startsWith',
+                ],
             'endsWith' => [
-                'label'       => 'ends with',
-                'expr'        => 'endsWith',
-                'negate_expr' => 'endsWith',
-            ],
+                    'label'       => 'ends with',
+                    'expr'        => 'endsWith',
+                    'negate_expr' => 'endsWith',
+                ],
             'contains' => [
-                'label'       => 'contains',
-                'expr'        => 'contains',
-                'negate_expr' => 'contains',
-            ],
+                    'label'       => 'contains',
+                    'expr'        => 'contains',
+                    'negate_expr' => 'contains',
+                ],
             'withinCustomObjects' => [
-                'label'       => 'within custom objects',
-                'expr'        => 'withinCustomObjects',
-                'negate_expr' => 'notWithinCustomObjects',
-            ],
+                    'label'       => 'within custom objects',
+                    'expr'        => 'withinCustomObjects',
+                    'negate_expr' => 'notWithinCustomObjects',
+                ],
         ];
 
         $betweenOperators = [
@@ -329,11 +329,14 @@ class SegmentFiltersChoicesGenerateSubscriberTest extends TestCase
             'ends with',
             'contains',
         ];
+        $matcher = $this->exactly(1);
 
-        $this->translator
+        $this->translator->expects($matcher)
             ->method('trans')
-            ->withConsecutive(...$translationsKeys)
-            ->willReturn(...$translations);
+            ->willReturnCallback(function (...$parameters) use ($matcher, $translationsKeys, $translations) {
+                $this->assertSame($translationsKeys[$matcher->numberOfInvocations() - 1], $parameters);
+                return $translations;
+            });
 
         $this->filterOperatorProvider->expects($this->any())
             ->method('getAllOperators')
@@ -395,14 +398,17 @@ class SegmentFiltersChoicesGenerateSubscriberTest extends TestCase
             ->method('matching')
             ->with($criteria)
             ->willReturn(new ArrayCollection([$customObject]));
+        $matcher = $this->exactly(1);
 
-        $this->translator
+        $this->translator->expects($matcher)
             ->method('trans')
-            ->withConsecutive(
-                ['custom.item.name.label'],
-            )
-            ->willReturn(
-                'Mobile'
+            ->willReturnCallback(
+                function (...$parameters) use ($matcher) {
+                    if ($matcher->numberOfInvocations() === 1) {
+                        $this->assertSame('custom.item.name.label', $parameters[0]);
+                    }
+                    return 'Mobile';
+                },
             );
 
         $this->filterOperatorProvider->expects($this->once())
@@ -429,65 +435,68 @@ class SegmentFiltersChoicesGenerateSubscriberTest extends TestCase
                     'negate_expr' => 'gt',
                 ],
             ]);
+        $matcher = $this->exactly(3);
 
-        $this->dispatcher->expects($this->exactly(3))
-            ->method('dispatch')
-            ->withConsecutive(
-                [
-                    LeadEvents::COLLECT_OPERATORS_FOR_FIELD_TYPE,
-                    $this->callback(function (TypeOperatorsEvent $event) {
-                        // Emulate a subscriber.
-                        $event->setOperatorsForFieldType('date', [
-                            'include' => [
-                                OperatorOptions::GREATER_THAN,
-                                OperatorOptions::GREATER_THAN_OR_EQUAL,
-                                OperatorOptions::LESS_THAN,
-                                OperatorOptions::LESS_THAN_OR_EQUAL,
-                            ],
-                        ]);
+        $this->dispatcher->expects($matcher)
+            ->method('dispatch')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame(LeadEvents::COLLECT_OPERATORS_FOR_FIELD_TYPE, $parameters[0]);
+                $callback = function (TypeOperatorsEvent $event) {
+                    // Emulate a subscriber.
+                    $event->setOperatorsForFieldType('date', [
+                        'include' => [
+                            OperatorOptions::GREATER_THAN,
+                            OperatorOptions::GREATER_THAN_OR_EQUAL,
+                            OperatorOptions::LESS_THAN,
+                            OperatorOptions::LESS_THAN_OR_EQUAL,
+                        ],
+                    ]);
 
-                        $event->setOperatorsForFieldType('text', [
-                            'include' => [
-                                OperatorOptions::GREATER_THAN,
-                                OperatorOptions::GREATER_THAN_OR_EQUAL,
-                                OperatorOptions::LESS_THAN,
-                                OperatorOptions::LESS_THAN_OR_EQUAL,
-                            ],
-                        ]);
+                    $event->setOperatorsForFieldType('text', [
+                        'include' => [
+                            OperatorOptions::GREATER_THAN,
+                            OperatorOptions::GREATER_THAN_OR_EQUAL,
+                            OperatorOptions::LESS_THAN,
+                            OperatorOptions::LESS_THAN_OR_EQUAL,
+                        ],
+                    ]);
 
-                        return true;
-                    }),
-                ],
-                [
-                    LeadEvents::OVERRIDE_OPERATOR_LABEL_FOR_FIELD_TYPE,
-                    $this->callback(function (OverrideOperatorLabelEvent $event) {
-                        // Emulate a subscriber.
-                        $event->setTypeOperatorsChoices(
-                            [
-                                'Greater Than' => OperatorOptions::GREATER_THAN,
-                            ]
-                        );
+                    return true;
+                };
+                $this->assertTrue($callback($parameters[1]));
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame(LeadEvents::OVERRIDE_OPERATOR_LABEL_FOR_FIELD_TYPE, $parameters[0]);
+                $callback = function (OverrideOperatorLabelEvent $event) {
+                    // Emulate a subscriber.
+                    $event->setTypeOperatorsChoices(
+                        [
+                            'Greater Than' => OperatorOptions::GREATER_THAN,
+                        ]
+                    );
 
-                        return true;
-                    }),
-                ],
-                [
-                    LeadEvents::OVERRIDE_OPERATOR_LABEL_FOR_FIELD_TYPE,
-                    $this->callback(function (OverrideOperatorLabelEvent $event) {
-                        // Emulate a subscriber.
-                        $event->setTypeOperatorsChoices(
-                            [
-                                'After'                  => OperatorOptions::GREATER_THAN,
-                                'After (Including day)'  => OperatorOptions::GREATER_THAN_OR_EQUAL,
-                                'Before'                 => OperatorOptions::LESS_THAN,
-                                'Before (Including day)' => OperatorOptions::LESS_THAN_OR_EQUAL,
-                            ]
-                        );
+                    return true;
+                };
+                $this->assertTrue($callback($parameters[1]));
+            }
+            if ($matcher->numberOfInvocations() === 3) {
+                $this->assertSame(LeadEvents::OVERRIDE_OPERATOR_LABEL_FOR_FIELD_TYPE, $parameters[0]);
+                $callback = function (OverrideOperatorLabelEvent $event) {
+                    // Emulate a subscriber.
+                    $event->setTypeOperatorsChoices(
+                        [
+                            'After'                  => OperatorOptions::GREATER_THAN,
+                            'After (Including day)'  => OperatorOptions::GREATER_THAN_OR_EQUAL,
+                            'Before'                 => OperatorOptions::LESS_THAN,
+                            'Before (Including day)' => OperatorOptions::LESS_THAN_OR_EQUAL,
+                        ]
+                    );
 
-                        return true;
-                    }),
-                ],
-            );
+                    return true;
+                };
+                $this->assertTrue($callback($parameters[1]));
+            }
+        });
 
         $this->subscriber->onGenerateSegmentFilters($event);
 

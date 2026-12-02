@@ -4,6 +4,13 @@ declare(strict_types=1);
 
 namespace MauticPlugin\CustomObjectsBundle\Tests\Unit\Controller\CustomObject;
 
+use Doctrine\Persistence\ManagerRegistry;
+use Mautic\CoreBundle\Factory\ModelFactory;
+use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use Mautic\CoreBundle\Helper\UserHelper;
+use Mautic\CoreBundle\Security\Permissions\CorePermissions;
+use Mautic\CoreBundle\Service\FlashBag;
+use Mautic\CoreBundle\Translation\Translator;
 use MauticPlugin\CustomObjectsBundle\Controller\CustomObject\ListController;
 use MauticPlugin\CustomObjectsBundle\DTO\TableConfig;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomObject;
@@ -14,11 +21,12 @@ use MauticPlugin\CustomObjectsBundle\Provider\CustomObjectRouteProvider;
 use MauticPlugin\CustomObjectsBundle\Provider\SessionProvider;
 use MauticPlugin\CustomObjectsBundle\Provider\SessionProviderFactory;
 use MauticPlugin\CustomObjectsBundle\Tests\Unit\Controller\ControllerTestCase;
-use Symfony\Component\HttpFoundation\ParameterBag;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\HttpFoundation\InputBag;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
-#[\AllowDynamicProperties]
 class ListControllerTest extends ControllerTestCase
 {
     private const PAGE = 3;
@@ -37,29 +45,41 @@ class ListControllerTest extends ControllerTestCase
     {
         parent::setUp();
 
-        $this->sessionProviderFactory = $this->createMock(SessionProviderFactory::class);
-        $this->customObjectModel      = $this->createMock(CustomObjectModel::class);
-        $this->sessionProvider        = $this->createMock(SessionProvider::class);
-        $this->permissionProvider     = $this->createMock(CustomObjectPermissionProvider::class);
-        $this->routeProvider          = $this->createMock(CustomObjectRouteProvider::class);
-        $this->request                = $this->createMock(Request::class);
-        $this->listController         = new ListController(
-            $this->managerRegistry,
-            $this->mauticFactory,
-            $this->modelFactory,
-            $this->userHelper,
-            $this->coreParametersHelper,
-            $this->dispatcher,
-            $this->translator,
-            $this->flashBag,
+        $doctrine             = $this->createMock(ManagerRegistry::class);
+        $modelFactory         = $this->createMock(ModelFactory::class);
+        $userHelper           = $this->createMock(UserHelper::class);
+        $coreParametersHelper = $this->createMock(CoreParametersHelper::class);
+        $dispatcher           = $this->createMock(EventDispatcherInterface::class);
+        $translator           = $this->createMock(Translator::class);
+        $flashBag             = $this->createMock(FlashBag::class);
+        $this->requestStack   = $this->createMock(RequestStack::class);
+        $security             = $this->createMock(CorePermissions::class);
+        $sessionProviderFactory   = $this->createMock(SessionProviderFactory::class);
+        $this->customObjectModel  = $this->createMock(CustomObjectModel::class);
+        $this->sessionProvider    = $this->createMock(SessionProvider::class);
+        $this->permissionProvider = $this->createMock(CustomObjectPermissionProvider::class);
+        $this->routeProvider      = $this->createMock(CustomObjectRouteProvider::class);
+        $this->request            = $this->createMock(Request::class);
+        $this->listController     = new ListController(
+            $doctrine,
+            $modelFactory,
+            $userHelper,
+            $coreParametersHelper,
+            $dispatcher,
+            $translator,
+            $flashBag,
             $this->requestStack,
-            $this->security
+            $security,
+            $this->permissionProvider,
+            $this->routeProvider,
+            $this->customObjectModel,
+            $sessionProviderFactory
         );
 
         $this->addSymfonyDependencies($this->listController);
 
         $this->requestStack->method('getCurrentRequest')->willReturn($this->request);
-        $this->sessionProviderFactory->method('createObjectProvider')->willReturn($this->sessionProvider);
+        $sessionProviderFactory->method('createObjectProvider')->willReturn($this->sessionProvider);
     }
 
     public function testListActionIfForbidden(): void
@@ -73,13 +93,7 @@ class ListControllerTest extends ControllerTestCase
 
         $this->expectException(AccessDeniedHttpException::class);
 
-        $this->listController->listAction(
-            $this->sessionProviderFactory,
-            $this->customObjectModel,
-            $this->permissionProvider,
-            $this->routeProvider,
-            self::PAGE
-        );
+        $this->listController->listAction(self::PAGE);
     }
 
     public function testListAction(): void
@@ -133,20 +147,14 @@ class ListControllerTest extends ControllerTestCase
             ->method('setPageLimit')
             ->with($pageLimit);
 
-        $this->listController->listAction(
-            $this->sessionProviderFactory,
-            $this->customObjectModel,
-            $this->permissionProvider,
-            $this->routeProvider,
-            self::PAGE
-        );
+        $this->listController->listAction(self::PAGE);
     }
 
     public function testListActionWithOrderByQueryParamAndAjax(): void
     {
         $pageLimit = 10;
 
-        $this->request->query = new ParameterBag(
+        $this->request->query = new InputBag(
             [
                 'orderby' => 'e.name',
             ]
@@ -205,16 +213,6 @@ class ListControllerTest extends ControllerTestCase
             ->method('setPageLimit')
             ->with($pageLimit);
 
-        $this->sessionProvider->expects($this->once())
-            ->method('setPageLimit')
-            ->with($pageLimit);
-
-        $this->listController->listAction(
-            $this->sessionProviderFactory,
-            $this->customObjectModel,
-            $this->permissionProvider,
-            $this->routeProvider,
-            self::PAGE
-        );
+        $this->listController->listAction(self::PAGE);
     }
 }

@@ -15,10 +15,20 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 
 class AuditLogSubscriber implements EventSubscriberInterface
 {
-    public function __construct(
-        private AuditLogModel $auditLogModel,
-        private IpLookupHelper $ipLookupHelper
-    ) {
+    /**
+     * @var AuditLogModel
+     */
+    private $auditLogModel;
+
+    /**
+     * @var IpLookupHelper
+     */
+    private $ipLookupHelper;
+
+    public function __construct(AuditLogModel $auditLogModel, IpLookupHelper $ipLookupHelper)
+    {
+        $this->auditLogModel  = $auditLogModel;
+        $this->ipLookupHelper = $ipLookupHelper;
     }
 
     /**

@@ -1,15 +1,17 @@
-{% set customFieldType = fieldValue.customField.type %}
-{% set fieldTypes = ['select', 'multiselect'] %}
+{% set customFieldType = fieldValue.getCustomField().getType() %}
 
-{% if fieldValue.getValue() is instanceof('DateTimeInterface') %}
-    {% set date = 'date' == customFieldType ? dateToDate(fieldValue.getValue()) : dateToFull(fieldValue.getValue()) %}
-    {{ date }}
-{% elseif customFieldType in fieldTypes %}
-{# TODO: Transform to string #}
-{#    {{ '%s'|format(fieldValue.getCustomField().getTypeObject()|escape)|raw }}#}
-    {{ '%s'|format(fieldValue.getValue()|first|escape)|raw }}
+{% if fieldValue.getValue() is instanceof('\\DateTimeInterface') %}
+    {% if customFieldType == 'date' %}
+        {{ fieldValue.getValue()|date('Y-m-d') }}
+    {% else %}
+        {{ fieldValue.getValue()|date('Y-m-d H:i:s') }}
+    {% endif %}
+{% elseif customFieldType in ['select', 'multiselect'] %}
+    {{ fieldValue.getCustomField().getTypeObject().valueToString(fieldValue)|e }}
 {% elseif fieldValue.getValue() is iterable %}
-    {{ fieldValue.getValue()|join(', ') }}
+    {{ fieldValue.getValue()|join(', ')|e }}
 {% else %}
-    {{ '%s'|format(fieldValue.getValue()|escape)|raw }}
+    {{ fieldValue.getValue()|e }}
 {% endif %}
+
+

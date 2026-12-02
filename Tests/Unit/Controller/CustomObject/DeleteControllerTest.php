@@ -5,6 +5,13 @@ declare(strict_types=1);
 namespace MauticPlugin\CustomObjectsBundle\Tests\Unit\Controller\CustomObject;
 
 use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Persistence\ManagerRegistry;
+use Mautic\CoreBundle\Factory\ModelFactory;
+use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use Mautic\CoreBundle\Helper\UserHelper;
+use Mautic\CoreBundle\Security\Permissions\CorePermissions;
+use Mautic\CoreBundle\Service\FlashBag;
+use Mautic\CoreBundle\Translation\Translator;
 use Mautic\LeadBundle\Entity\LeadList;
 use MauticPlugin\CustomObjectsBundle\Controller\CustomObject\DeleteController;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomObject;
@@ -16,8 +23,9 @@ use MauticPlugin\CustomObjectsBundle\Provider\CustomObjectPermissionProvider;
 use MauticPlugin\CustomObjectsBundle\Provider\SessionProvider;
 use MauticPlugin\CustomObjectsBundle\Provider\SessionProviderFactory;
 use MauticPlugin\CustomObjectsBundle\Tests\Unit\Controller\ControllerTestCase;
-use Symfony\Component\HttpFoundation\ParameterBag;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 class DeleteControllerTest extends ControllerTestCase
@@ -26,8 +34,13 @@ class DeleteControllerTest extends ControllerTestCase
 
     private $customObjectModel;
     private $sessionProvider;
-
+    private $flashBag;
     private $permissionProvider;
+
+    /**
+     * @var EventDispatcherInterface
+     */
+    private $eventDispatcher;
 
     /**
      * @var DeleteController
@@ -35,43 +48,57 @@ class DeleteControllerTest extends ControllerTestCase
     private $deleteController;
 
     /**
+     * @var Translator
+     */
+    private $translator;
+
+    /**
      * @var int
      */
     private $leadListIndex;
-    private $sessionProviderFactory;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->sessionProviderFactory = $this->createMock(SessionProviderFactory::class);
-        $this->customObjectModel      = $this->createMock(CustomObjectModel::class);
-        $this->sessionProvider        = $this->createMock(SessionProvider::class);
-        $this->permissionProvider     = $this->createMock(CustomObjectPermissionProvider::class);
-        $this->request                = $this->createMock(Request::class);
-
-        $this->requestStack->expects($this->any())
-            ->method('getCurrentRequest')
-            ->willReturn($this->request);
-
+        $doctrine             = $this->createMock(ManagerRegistry::class);
+        $modelFactory         = $this->createMock(ModelFactory::class);
+        $userHelper           = $this->createMock(UserHelper::class);
+        $coreParametersHelper = $this->createMock(CoreParametersHelper::class);
+        $dispatcher           = $this->createMock(EventDispatcherInterface::class);
+        $translator           = $this->createMock(Translator::class);
+        $this->flashBag       = $this->createMock(FlashBag::class);
+        $this->requestStack   = $this->createMock(RequestStack::class);
+        $security             = $this->createMock(CorePermissions::class);
+        $sessionProviderFactory   = $this->createMock(SessionProviderFactory::class);
+        $this->customObjectModel  = $this->createMock(CustomObjectModel::class);
+        $this->sessionProvider    = $this->createMock(SessionProvider::class);
+        $this->permissionProvider = $this->createMock(CustomObjectPermissionProvider::class);
+        $this->request            = $this->createMock(Request::class);
+        $this->eventDispatcher    = $this->createMock(EventDispatcherInterface::class);
         $this->deleteController   = new DeleteController(
-            $this->managerRegistry,
-            $this->mauticFactory,
-            $this->modelFactory,
-            $this->userHelper,
-            $this->coreParametersHelper,
-            $this->dispatcher,
-            $this->translator,
+            $doctrine,
+            $modelFactory,
+            $userHelper,
+            $coreParametersHelper,
+            $dispatcher,
+            $translator,
             $this->flashBag,
             $this->requestStack,
-            $this->security
+            $security,
+            $this->customObjectModel,
+            $sessionProviderFactory,
+            $this->permissionProvider,
+            $this->eventDispatcher
         );
 
         $this->addSymfonyDependencies($this->deleteController);
 
         $this->request->method('isXmlHttpRequest')->willReturn(true);
         $this->request->method('getRequestUri')->willReturn('https://a.b');
-        $this->sessionProviderFactory->method('createObjectProvider')->willReturn($this->sessionProvider);
+        $sessionProviderFactory->method('createObjectProvider')->willReturn($this->sessionProvider);
+
+        $this->translator = $translator;
 
         $this->leadListIndex = 1;
     }
@@ -88,20 +115,7 @@ class DeleteControllerTest extends ControllerTestCase
         $this->flashBag->expects($this->never())
             ->method('add');
 
-        $post                   = $this->createMock(ParameterBag::class);
-        $this->request->request = $post;
-        $post->expects($this->once())
-            ->method('all')
-            ->willReturn([]);
-
-        $this->deleteController->deleteAction(
-            $this->sessionProviderFactory,
-            $this->customObjectModel,
-            $this->flashBag,
-            $this->permissionProvider,
-            $this->dispatcher,
-            self::OBJECT_ID
-        );
+        $this->deleteController->deleteAction(self::OBJECT_ID);
     }
 
     public function testDeleteActionIfCustomObjectForbidden(): void
@@ -120,20 +134,9 @@ class DeleteControllerTest extends ControllerTestCase
         $this->flashBag->expects($this->never())
             ->method('add');
 
-        $this->security->expects($this->once())
-            ->method('isAnonymous')
-            ->willReturn(true);
-
         $this->expectException(AccessDeniedHttpException::class);
 
-        $this->deleteController->deleteAction(
-            $this->sessionProviderFactory,
-            $this->customObjectModel,
-            $this->flashBag,
-            $this->permissionProvider,
-            $this->dispatcher,
-            self::OBJECT_ID
-        );
+        $this->deleteController->deleteAction(self::OBJECT_ID);
     }
 
     public function testDeleteAction(): void
@@ -147,21 +150,14 @@ class DeleteControllerTest extends ControllerTestCase
             ->with(self::OBJECT_ID)
             ->willReturn($customObject);
 
-        $this->dispatcher->expects($this->once())
+        $this->eventDispatcher->expects($this->once())
             ->method('dispatch');
 
         $this->sessionProvider->expects($this->once())
             ->method('getPage')
             ->willReturn(3);
 
-        $this->deleteController->deleteAction(
-            $this->sessionProviderFactory,
-            $this->customObjectModel,
-            $this->flashBag,
-            $this->permissionProvider,
-            $this->dispatcher,
-            self::OBJECT_ID
-        );
+        $this->deleteController->deleteAction(self::OBJECT_ID);
     }
 
     public function testThatItDisplaysErrorMessageIfThereAreRelatedSegments(): void
@@ -175,7 +171,7 @@ class DeleteControllerTest extends ControllerTestCase
             ->with(self::OBJECT_ID)
             ->willReturn($customObject);
 
-        $this->dispatcher->expects($this->never())
+        $this->eventDispatcher->expects($this->never())
             ->method('dispatch');
 
         $this->flashBag->expects($this->once())
@@ -193,14 +189,7 @@ class DeleteControllerTest extends ControllerTestCase
             ->method('checkIfTheCustomObjectIsUsedInSegmentFilters')
             ->willThrowException($inUseException);
 
-        $this->deleteController->deleteAction(
-            $this->sessionProviderFactory,
-            $this->customObjectModel,
-            $this->flashBag,
-            $this->permissionProvider,
-            $this->dispatcher,
-            self::OBJECT_ID
-        );
+        $this->deleteController->deleteAction(self::OBJECT_ID);
     }
 
     private function createSegments(int $quantity): ArrayCollection

@@ -23,7 +23,7 @@ class CountryType extends SelectType implements StaticChoiceTypeInterface
     /**
      * @var string[]
      */
-    private ?array $countryList = null;
+    private $countryList;
 
     /**
      * {@inheritdoc}

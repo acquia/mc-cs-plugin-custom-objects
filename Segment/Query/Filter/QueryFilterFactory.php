@@ -13,10 +13,22 @@ use MauticPlugin\CustomObjectsBundle\Segment\Query\UnionQueryContainer;
 
 class QueryFilterFactory
 {
+    /**
+     * @var ContactSegmentFilterFactory
+     */
+    private $contactSegmentFilterFactory;
+
+    /**
+     * @var QueryFilterHelper
+     */
+    private $queryFilterHelper;
+
     public function __construct(
-        private ContactSegmentFilterFactory $contactSegmentFilterFactory,
-        private QueryFilterHelper $queryFilterHelper
+        ContactSegmentFilterFactory $filterFactory,
+        QueryFilterHelper $queryFilterHelper
     ) {
+        $this->contactSegmentFilterFactory = $filterFactory;
+        $this->queryFilterHelper           = $queryFilterHelper;
     }
 
     /**
@@ -36,7 +48,10 @@ class QueryFilterFactory
 
         $type = $segmentFilter->getQueryType();
 
-        if (CustomFieldFilterQueryBuilder::getServiceId() === $type) {
+        if (in_array($type, [
+            CustomFieldFilterQueryBuilder::getServiceId(),
+            CustomObjectMergedFilterQueryBuilder::getServiceId(),
+        ])) {
             $queryBuilder = $this->queryFilterHelper->createValueQuery(
                 $queryAlias,
                 $segmentFilter

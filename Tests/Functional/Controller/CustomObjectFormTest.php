@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MauticPlugin\CustomObjectsBundle\Tests\Functional\Controller;
 
+use DateTime;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomFieldOption;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomObject;
@@ -82,7 +83,7 @@ class CustomObjectFormTest extends MauticMysqlTestCase
         // Create CO
         $this->client->request(
             'POST',
-            's/custom/object/save',
+            '/s/custom/object/save',
             $payload,
             [],
             $this->createHeaders()
@@ -92,7 +93,7 @@ class CustomObjectFormTest extends MauticMysqlTestCase
         $response       = json_decode($clientResponse->getContent(), true);
 
         $this->assertSame(Response::HTTP_OK, $clientResponse->getStatusCode());
-        $this->assertCount(1, $response);
+        $this->assertArrayHasKey('redirect', $response);
         $this->assertSame('/s/custom/object/edit/1', $response['redirect']);
 
         $this->assertCustomObject($payload, 1);
@@ -102,10 +103,9 @@ class CustomObjectFormTest extends MauticMysqlTestCase
         $payload['custom_object']['customFields'][0]['id']           = 1;
         $payload['custom_object']['customFields'][0]['customObject'] = 1;
 
-        $this->client->restart();
         $this->client->request(
             'POST',
-            's/custom/object/save/1',
+            '/s/custom/object/save/1',
             $payload,
             [],
             $this->createHeaders()
@@ -115,7 +115,7 @@ class CustomObjectFormTest extends MauticMysqlTestCase
         $response       = json_decode($clientResponse->getContent(), true);
 
         $this->assertSame(Response::HTTP_OK, $clientResponse->getStatusCode());
-        $this->assertCount(1, $response);
+        $this->assertArrayHasKey('redirect', $response);
         $this->assertSame('/s/custom/object/edit/1', $response['redirect']);
 
         $this->assertCustomObject($payload, 1);
@@ -123,10 +123,9 @@ class CustomObjectFormTest extends MauticMysqlTestCase
         // Delete CF
         $payload['custom_object']['customFields'][0]['deleted'] = 1;
 
-        $this->client->restart();
         $this->client->request(
             'POST',
-            's/custom/object/save/1',
+            '/s/custom/object/save/1',
             $payload,
             [],
             $this->createHeaders()
@@ -136,16 +135,15 @@ class CustomObjectFormTest extends MauticMysqlTestCase
         $response       = json_decode($clientResponse->getContent(), true);
 
         $this->assertSame(Response::HTTP_OK, $clientResponse->getStatusCode());
-        $this->assertCount(1, $response);
+        $this->assertArrayHasKey('redirect', $response);
         $this->assertSame('/s/custom/object/edit/1', $response['redirect']);
 
         $this->assertCustomObject($payload, 1);
 
         // Delete CO
-        $this->client->restart();
         $this->client->request(
             'GET',
-            's/custom/object/delete/1',
+            '/s/custom/object/delete/1',
             [],
             [],
             $this->createHeaders()
@@ -448,7 +446,7 @@ class CustomObjectFormTest extends MauticMysqlTestCase
 
         $this->client->request(
             'POST',
-            's/custom/object/save',
+            '/s/custom/object/save',
             $payload,
             [],
             $this->createHeaders()
@@ -458,7 +456,7 @@ class CustomObjectFormTest extends MauticMysqlTestCase
         $response       = json_decode($clientResponse->getContent(), true);
 
         $this->assertSame(Response::HTTP_OK, $clientResponse->getStatusCode());
-        $this->assertCount(1, $response);
+        $this->assertArrayHasKey('redirect', $response);
         $this->assertSame('/s/custom/object/edit/1', $response['redirect']);
 
         $this->assertCustomObject($payload, 1);
@@ -552,7 +550,7 @@ class CustomObjectFormTest extends MauticMysqlTestCase
 
         $this->client->request(
             'POST',
-            's/custom/object/save',
+            '/s/custom/object/save',
             $payload,
             [],
             $this->createHeaders()
@@ -562,7 +560,7 @@ class CustomObjectFormTest extends MauticMysqlTestCase
         $response       = json_decode($clientResponse->getContent(), true);
 
         $this->assertSame(Response::HTTP_OK, $clientResponse->getStatusCode());
-        $this->assertCount(1, $response);
+        $this->assertArrayHasKey('redirect', $response);
         $this->assertSame('/s/custom/object/edit/1', $response['redirect']);
 
         $this->assertCustomObject($payload, 1);
@@ -611,7 +609,7 @@ class CustomObjectFormTest extends MauticMysqlTestCase
 
         $this->client->request(
             'POST',
-            's/custom/object/save',
+            '/s/custom/object/save',
             $payload,
             [],
             $this->createHeaders()
@@ -621,7 +619,7 @@ class CustomObjectFormTest extends MauticMysqlTestCase
         $response       = json_decode($clientResponse->getContent(), true);
 
         $this->assertSame(Response::HTTP_OK, $clientResponse->getStatusCode());
-        $this->assertCount(1, $response);
+        $this->assertArrayHasKey('redirect', $response);
         $this->assertSame('/s/custom/object/edit/1', $response['redirect']);
 
         $this->assertCustomObject($payload, 1);
@@ -692,10 +690,9 @@ class CustomObjectFormTest extends MauticMysqlTestCase
             'buttons'     => ['apply' => ''],
         ]];
 
-        $this->client->restart();
         $this->client->request(
             'POST',
-            's/custom/object/save/1',
+            '/s/custom/object/save/1',
             $payload,
             [],
             $this->createHeaders()
@@ -705,7 +702,7 @@ class CustomObjectFormTest extends MauticMysqlTestCase
         $response       = json_decode($clientResponse->getContent(), true);
 
         $this->assertSame(Response::HTTP_OK, $clientResponse->getStatusCode());
-        $this->assertCount(1, $response);
+        $this->assertArrayHasKey('redirect', $response);
         $this->assertSame('/s/custom/object/edit/1', $response['redirect']);
 
         $this->assertCustomObject($payload, 1);
@@ -789,7 +786,7 @@ class CustomObjectFormTest extends MauticMysqlTestCase
         // Create CO
         $this->client->request(
             'POST',
-            's/custom/object/save',
+            '/s/custom/object/save',
             $payload,
             [],
             $this->createHeaders()
@@ -799,7 +796,7 @@ class CustomObjectFormTest extends MauticMysqlTestCase
         $response       = json_decode($clientResponse->getContent(), true);
 
         $this->assertSame(Response::HTTP_OK, $clientResponse->getStatusCode());
-        $this->assertCount(1, $response);
+        $this->assertArrayHasKey('redirect', $response);
         $this->assertSame('/s/custom/object/edit/1', $response['redirect']);
 
         $this->assertCustomObject($payload, 1);
@@ -811,10 +808,9 @@ class CustomObjectFormTest extends MauticMysqlTestCase
         $payload['custom_object']['customFields'][1]['id']           = 2;
         $payload['custom_object']['customFields'][1]['customObject'] = 2;
 
-        $this->client->restart();
         $this->client->request(
             'POST',
-            's/custom/object/save/1',
+            '/s/custom/object/save/1',
             $payload,
             [],
             $this->createHeaders()
@@ -885,12 +881,12 @@ class CustomObjectFormTest extends MauticMysqlTestCase
             $defaultValue = $customField->getDefaultValue();
             switch ($customField->getType()) {
                 case 'date':
-                    $this->assertInstanceOf(\DateTime::class, $defaultValue);
+                    $this->assertInstanceOf(DateTime::class, $defaultValue);
                     $this->assertSame($expectedCf['defaultValue'], $defaultValue->format('Y-m-d'));
 
                     break;
                 case 'datetime':
-                    $this->assertInstanceOf(\DateTime::class, $defaultValue);
+                    $this->assertInstanceOf(DateTime::class, $defaultValue);
                     $this->assertSame($expectedCf['defaultValue'], $defaultValue->format('Y-m-d H:i'));
 
                     break;

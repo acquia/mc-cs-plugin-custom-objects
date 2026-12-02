@@ -4,15 +4,22 @@ declare(strict_types=1);
 
 namespace MauticPlugin\CustomObjectsBundle\Entity;
 
-use Doctrine\DBAL\Types\Types;
+use DateTimeInterface;
 use Doctrine\ORM\Mapping as ORM;
 use Mautic\CoreBundle\Doctrine\Mapping\ClassMetadataBuilder;
 
 class CustomFieldValueDateTime extends AbstractCustomFieldValue
 {
-    public function __construct(CustomField $customField, CustomItem $customItem, private ?\DateTimeInterface $value = null)
+    /**
+     * @var DateTimeInterface|null
+     */
+    private $value;
+
+    public function __construct(CustomField $customField, CustomItem $customItem, ?DateTimeInterface $value = null)
     {
         parent::__construct($customField, $customItem);
+
+        $this->value = $value;
     }
 
     public static function loadMetadata(ORM\ClassMetadata $metadata): void
@@ -20,7 +27,7 @@ class CustomFieldValueDateTime extends AbstractCustomFieldValue
         $builder = new ClassMetadataBuilder($metadata);
         $builder->setTable('custom_field_value_datetime');
         $builder->addIndex(['value'], 'value_index');
-        $builder->addNullableField('value', Types::DATETIME_MUTABLE);
+        $builder->addNullableField('value', 'datetime');
 
         parent::addReferenceColumns($builder);
     }
@@ -36,7 +43,7 @@ class CustomFieldValueDateTime extends AbstractCustomFieldValue
             return;
         }
 
-        if (!$value instanceof \DateTimeInterface) {
+        if (!$value instanceof DateTimeInterface) {
             $value = new \DateTimeImmutable($value);
         }
 

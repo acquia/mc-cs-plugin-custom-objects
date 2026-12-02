@@ -14,7 +14,7 @@ class Version_0_0_15 extends AbstractMigration
     {
         try {
             return $schema->getTable($this->concatPrefix('custom_object'))->hasColumn('relationship');
-        } catch (SchemaException) {
+        } catch (SchemaException $e) {
             return false;
         }
     }

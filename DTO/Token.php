@@ -11,22 +11,49 @@ namespace MauticPlugin\CustomObjectsBundle\DTO;
  */
 class Token
 {
-    private int $limit = 1;
+    /**
+     * @var string
+     */
+    private $token;
 
-    private string $where = '';
+    /**
+     * @var int
+     */
+    private $limit = 1;
 
-    private string $order = 'latest';
+    /**
+     * @var string
+     */
+    private $where = '';
 
-    private string $defaultValue = '';
+    /**
+     * @var string
+     */
+    private $order = 'latest';
 
-    private string $format = '';
+    /**
+     * @var string
+     */
+    private $defaultValue = '';
 
-    private string $customFieldAlias = '';
+    /**
+     * @var string
+     */
+    private $format = '';
 
-    private string $customObjectAlias = '';
+    /**
+     * @var string
+     */
+    private $customFieldAlias = '';
 
-    public function __construct(private string $token)
+    /**
+     * @var string
+     */
+    private $customObjectAlias = '';
+
+    public function __construct(string $token)
     {
+        $this->token = $token;
     }
 
     public function setDefaultValue(string $defaultValue): void

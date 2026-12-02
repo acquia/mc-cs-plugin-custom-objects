@@ -1,11 +1,10 @@
-<li>
+<li class="">
     <a href="#{{ tabId }}-container" role="tab" data-toggle="tab" id="{{ tabId }}">
         {% if count is defined %}
-            <span class="label label-primary mr-sm" id="{{ tabId }}-count">
-                {{ count }}
-            </span>
+        <span size="sm" class="label label-primary mr-sm" id="{{ tabId }}-count">
+            {{ count }}
+        </span>
         {% endif %}
-
-        {{ title|trans }}
+        {{ title|trans|e }}
     </a>
 </li>

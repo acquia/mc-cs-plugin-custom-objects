@@ -12,14 +12,15 @@ use MauticPlugin\CustomObjectsBundle\Model\CustomItemModel;
 use MauticPlugin\CustomObjectsBundle\Provider\CustomItemPermissionProvider;
 use MauticPlugin\CustomObjectsBundle\Tests\Unit\Controller\ControllerTestCase;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 
 class LookupControllerTest extends ControllerTestCase
 {
     private const OBJECT_ID = 22;
 
     private $customItemModel;
-
     private $permissionProvider;
+    private $flashBag;
 
     /**
      * @var LookupController
@@ -31,9 +32,16 @@ class LookupControllerTest extends ControllerTestCase
         parent::setUp();
 
         $this->customItemModel    = $this->createMock(CustomItemModel::class);
+        $this->requestStack       = $this->createMock(RequestStack::class);
         $this->permissionProvider = $this->createMock(CustomItemPermissionProvider::class);
+        $this->flashBag           = $this->createMock(FlashBag::class);
         $this->request            = $this->createMock(Request::class);
-        $this->lookupController   = new LookupController();
+        $this->lookupController   = new LookupController(
+            $this->requestStack,
+            $this->customItemModel,
+            $this->permissionProvider,
+            $this->flashBag
+        );
 
         $this->addSymfonyDependencies($this->lookupController);
     }
@@ -51,13 +59,7 @@ class LookupControllerTest extends ControllerTestCase
         $this->customItemModel->expects($this->never())
             ->method('getLookupData');
 
-        $this->lookupController->listAction(
-            $this->request,
-            $this->customItemModel,
-            $this->permissionProvider,
-            $this->flashBag,
-            self::OBJECT_ID
-        );
+        $this->lookupController->listAction(self::OBJECT_ID);
     }
 
     public function testListAction(): void
@@ -83,13 +85,7 @@ class LookupControllerTest extends ControllerTestCase
                 return true;
             }));
 
-        $this->lookupController->listAction(
-            $this->request,
-            $this->customItemModel,
-            $this->permissionProvider,
-            $this->flashBag,
-            self::OBJECT_ID
-        );
+        $this->lookupController->listAction(self::OBJECT_ID);
     }
 
     public function testListActionForContactEntity(): void
@@ -120,12 +116,6 @@ class LookupControllerTest extends ControllerTestCase
                 return true;
             }));
 
-        $this->lookupController->listAction(
-            $this->request,
-            $this->customItemModel,
-            $this->permissionProvider,
-            $this->flashBag,
-            self::OBJECT_ID
-        );
+        $this->lookupController->listAction(self::OBJECT_ID);
     }
 }

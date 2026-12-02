@@ -14,44 +14,63 @@ use MauticPlugin\CustomObjectsBundle\Model\CustomItemXrefContactModel;
 use MauticPlugin\CustomObjectsBundle\Provider\CustomItemPermissionProvider;
 use MauticPlugin\CustomObjectsBundle\Provider\CustomItemRouteProvider;
 use Symfony\Component\Form\FormFactoryInterface;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
+use Doctrine\Persistence\ManagerRegistry;
+use Mautic\CoreBundle\Factory\ModelFactory;
+use Mautic\CoreBundle\Helper\UserHelper;
+use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use Mautic\CoreBundle\Translation\Translator;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Mautic\CoreBundle\Security\Permissions\CorePermissions;
+use Mautic\CoreBundle\Service\FlashBag;
 
 class ViewController extends CommonController
 {
-    public function viewAction(
-        FormFactoryInterface $formFactory,
-        CustomItemModel $customItemModel,
-        CustomItemXrefContactModel $customItemXrefContactModel,
-        AuditLogModel $auditLogModel,
-        CustomItemPermissionProvider $permissionProvider,
-        CustomItemRouteProvider $routeProvider,
-        int $objectId,
-        int $itemId
-    ): Response {
-        $request = $this->getCurrentRequest();
+    public function __construct(
+        ManagerRegistry $doctrine,
+        ModelFactory $modelFactory,
+        UserHelper $userHelper,
+        CoreParametersHelper $coreParametersHelper,
+        EventDispatcherInterface $dispatcher,
+        Translator $translator,
+        FlashBag $flashBag,
+        private RequestStack $requestStack,
+        CorePermissions $security,
+        private FormFactoryInterface $formFactory,
+        private CustomItemModel $customItemModel,
+        private CustomItemXrefContactModel $customItemXrefContactModel,
+        private AuditLogModel $auditLogModel,
+        private CustomItemPermissionProvider $permissionProvider,
+        private CustomItemRouteProvider $routeProvider
+    ) {
+        parent::__construct($doctrine, $modelFactory, $userHelper, $coreParametersHelper, $dispatcher, $translator, $flashBag, $requestStack, $security);
+    }
 
+    public function viewAction(int $objectId, int $itemId): Response
+    {
         try {
-            $customItem = $customItemModel->fetchEntity($itemId);
-            $permissionProvider->canView($customItem);
+            $customItem = $this->customItemModel->fetchEntity($itemId);
+            $this->permissionProvider->canView($customItem);
         } catch (NotFoundException $e) {
             return $this->notFound($e->getMessage());
         } catch (ForbiddenException $e) {
             return $this->accessDenied(false, $e->getMessage());
         }
 
-        $route         = $routeProvider->buildViewRoute($objectId, $itemId);
-        $dateRangeForm = $formFactory->create(
+        $route         = $this->routeProvider->buildViewRoute($objectId, $itemId);
+        $dateRangeForm = $this->formFactory->create(
             DateRangeType::class,
-            $request->get('daterange', []),
+            $this->requestStack->getCurrentRequest()->get('daterange', []),
             ['action' => $route]
         );
-        $stats = $customItemXrefContactModel->getLinksLineChartData(
+        $stats = $this->customItemXrefContactModel->getLinksLineChartData(
             new \DateTime($dateRangeForm->get('date_from')->getData()),
             new \DateTime($dateRangeForm->get('date_to')->getData()),
             $customItem
         );
 
-        $auditLogs = $auditLogModel->getLogForObject('customItem', $itemId, $customItem->getDateAdded(), 10, 'customObjects');
+        $auditLogs = $this->auditLogModel->getLogForObject('customItem', $itemId, $customItem->getDateAdded(), 10, 'customObjects');
 
         return $this->delegateView(
             [
@@ -70,7 +89,7 @@ class ViewController extends CommonController
                         ]
                     )->getContent(),
                 ],
-                'contentTemplate' => '@CustomObjects/CustomItem/detail.html.twig',
+                'contentTemplate' => '@CustomObjects/CustomItem/details.html.twig',
                 'passthroughVars' => [
                     'mauticContent' => 'customItem',
                     'activeLink'    => "#mautic_custom_object_{$objectId}",

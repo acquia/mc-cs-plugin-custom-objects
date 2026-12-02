@@ -32,6 +32,8 @@ class QueryFilterFactoryTest extends TestCase
     {
         parent::setUp();
 
+        defined('MAUTIC_TABLE_PREFIX') || define('MAUTIC_TABLE_PREFIX', '___');
+
         $this->prefix = MAUTIC_TABLE_PREFIX;
 
         $this->segmentFilter = $this->createMock(ContactSegmentFilter::class);
@@ -197,7 +199,6 @@ SQL;
     {
         // Remove line breaks
         $string = preg_replace('/[\r\n]+/', ' ', $string);
-
         // Remove multi-spaces
         return preg_replace('!\s+!', ' ', $string);
     }

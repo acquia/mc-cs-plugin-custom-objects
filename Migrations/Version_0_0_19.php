@@ -13,7 +13,8 @@ class Version_0_0_19 extends AbstractMigration
 {
     public const FOREIGN_KEY_TO_DELETE = '/^FK_\d+594D0CC2$/';
 
-    private ?Schema $schema = null;
+    /** @var Schema */
+    private $schema;
 
     protected function isApplicable(Schema $schema): bool
     {

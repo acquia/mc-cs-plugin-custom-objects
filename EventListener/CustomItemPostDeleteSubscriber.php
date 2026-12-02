@@ -12,10 +12,22 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 
 final class CustomItemPostDeleteSubscriber implements EventSubscriberInterface
 {
+    /**
+     * @var CustomItemXrefCustomItemRepository
+     */
+    private $customItemXrefCustomItemRepository;
+
+    /**
+     * @var CustomItemXrefContactRepository
+     */
+    private $customItemXrefContactRepository;
+
     public function __construct(
-        private CustomItemXrefCustomItemRepository $customItemXrefCustomItemRepository,
-        private CustomItemXrefContactRepository $customItemXrefContactRepository
+        CustomItemXrefCustomItemRepository $customItemXrefCustomItemRepository,
+        CustomItemXrefContactRepository $customItemXrefContactRepository
     ) {
+        $this->customItemXrefCustomItemRepository = $customItemXrefCustomItemRepository;
+        $this->customItemXrefContactRepository    = $customItemXrefContactRepository;
     }
 
     public static function getSubscribedEvents()

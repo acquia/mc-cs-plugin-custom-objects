@@ -18,38 +18,55 @@ use MauticPlugin\CustomObjectsBundle\Provider\CustomItemPermissionProvider;
 use MauticPlugin\CustomObjectsBundle\Provider\CustomItemRouteProvider;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-
+use UnexpectedValueException;
+use Doctrine\Persistence\ManagerRegistry;
+use Mautic\CoreBundle\Factory\ModelFactory;
+use Mautic\CoreBundle\Helper\UserHelper;
+use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use Mautic\CoreBundle\Translation\Translator;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Mautic\CoreBundle\Security\Permissions\CorePermissions;
+use Symfony\Component\HttpFoundation\RequestStack;
 class LinkFormController extends AbstractFormController
 {
-    public function formAction(
-        FormFactoryInterface $formFactory,
-        CustomItemModel $customItemModel,
-        CustomItemPermissionProvider $permissionProvider,
-        CustomItemRouteProvider $customItemRouteProvider,
-        FlashBag $flashBag,
-        int $itemId,
-        string $entityType,
-        int $entityId
-    ): Response {
+    public function __construct(
+        ManagerRegistry $doctrine,
+        ModelFactory $modelFactory,
+        UserHelper $userHelper,
+        CoreParametersHelper $coreParametersHelper,
+        EventDispatcherInterface $dispatcher,
+        Translator $translator,
+        private FlashBag $flashBag,
+        private RequestStack $requestStack,
+        CorePermissions $security,
+        private FormFactoryInterface $formFactory,
+        private CustomItemModel $customItemModel,
+        private CustomItemPermissionProvider $permissionProvider,
+        private CustomItemRouteProvider $routeProvider,
+    ) {
+        parent::__construct($doctrine, $modelFactory, $userHelper, $coreParametersHelper, $dispatcher, $translator, $flashBag, $requestStack, $security);
+    }
+
+    public function formAction(int $itemId, string $entityType, int $entityId): Response
+    {
         try {
-            $customItem = $customItemModel->fetchEntity($itemId);
+            $customItem = $this->customItemModel->fetchEntity($itemId);
 
             if (null === $relationshipObject = $customItem->getCustomObject()->getRelationshipObject()) {
                 throw new NoRelationshipException();
             }
 
-            $permissionProvider->canEdit($customItem);
+            $this->permissionProvider->canEdit($customItem);
 
-            $relationshipItem = $this->getRelationshipItem($customItemModel, $relationshipObject, $customItem, $entityType, $entityId);
+            $relationshipItem = $this->getRelationshipItem($relationshipObject, $customItem, $entityType, $entityId);
             $relationshipItem->generateNameForChildObject($entityType, $entityId, $customItem);
 
-            $form             = $formFactory->create(
+            $form             = $this->formFactory->create(
                 CustomItemType::class,
                 $relationshipItem,
                 [
-                    'action'    => $customItemRouteProvider->buildLinkFormSaveRoute($customItem->getId(), $entityType, $entityId),
+                    'action'    => $this->routeProvider->buildLinkFormSaveRoute($customItem->getId(), $entityType, $entityId),
                     'objectId'  => $relationshipObject->getId(),
                     'contactId' => $entityId,
                     'cancelUrl' => '',
@@ -58,7 +75,7 @@ class LinkFormController extends AbstractFormController
 
             return $this->delegateView(
                 [
-                    'returnUrl'      => $customItemRouteProvider->buildContactViewRoute($entityId),
+                    'returnUrl'      => $this->routeProvider->buildContactViewRoute($entityId),
                     'viewParameters' => [
                         'entity'       => $relationshipItem,
                         'customObject' => $relationshipObject,
@@ -68,12 +85,12 @@ class LinkFormController extends AbstractFormController
                     'passthroughVars' => [
                         'callback'      => 'customItemLinkFormLoad',
                         'mauticContent' => 'customItem',
-                        'route'         => $customItemRouteProvider->buildNewRoute($relationshipObject->getId()),
+                        'route'         => $this->routeProvider->buildNewRoute($relationshipObject->getId()),
                     ],
                 ]
             );
-        } catch (ForbiddenException|NotFoundException|\UnexpectedValueException|NoRelationshipException $e) {
-            $flashBag->add($e->getMessage(), [], FlashBag::LEVEL_ERROR);
+        } catch (ForbiddenException|NotFoundException|UnexpectedValueException|NoRelationshipException $e) {
+            $this->flashBag->add($e->getMessage(), [], FlashBag::LEVEL_ERROR);
         }
 
         $responseData = [
@@ -84,48 +101,39 @@ class LinkFormController extends AbstractFormController
         return new JsonResponse($responseData);
     }
 
-    public function saveAction(
-        Request $request,
-        FormFactoryInterface $formFactory,
-        CustomItemModel $customItemModel,
-        CustomItemPermissionProvider $permissionProvider,
-        CustomItemRouteProvider $customItemRouteProvider,
-        FlashBag $flashBag,
-        int $itemId,
-        string $entityType,
-        int $entityId
-    ): Response {
+    public function saveAction(int $itemId, string $entityType, int $entityId): Response
+    {
         $relationshipItem   = null;
         $relationshipObject = null;
         $form               = null;
 
         try {
-            $customItem = $customItemModel->fetchEntity($itemId);
+            $customItem = $this->customItemModel->fetchEntity($itemId);
 
             if (null === $relationshipObject = $customItem->getCustomObject()->getRelationshipObject()) {
                 throw new NoRelationshipException();
             }
 
-            $permissionProvider->canCreate($relationshipObject->getId());
+            $this->permissionProvider->canCreate($relationshipObject->getId());
 
-            $relationshipItem = $this->getRelationshipItem($customItemModel, $relationshipObject, $customItem, $entityType, $entityId);
+            $relationshipItem = $this->getRelationshipItem($relationshipObject, $customItem, $entityType, $entityId);
             $relationshipItem->generateNameForChildObject($entityType, $entityId, $customItem);
 
-            $form             = $formFactory->create(
+            $form             = $this->formFactory->create(
                 CustomItemType::class,
                 $relationshipItem,
                 [
-                    'action'    => $customItemRouteProvider->buildLinkFormSaveRoute($customItem->getId(), $entityType, $entityId),
+                    'action'    => $this->routeProvider->buildLinkFormSaveRoute($customItem->getId(), $entityType, $entityId),
                     'objectId'  => $relationshipObject->getId(),
                     'contactId' => $entityId,
                 ]
             );
 
-            $form->handleRequest($request);
+            $form->handleRequest($this->requestStack->getCurrentRequest());
 
             if ($form->isValid()) {
                 $callback         = $relationshipItem->getId() ? null : 'customItemLinkFormPostSubmit';
-                $relationshipItem = $customItemModel->save($relationshipItem);
+                $relationshipItem = $this->customItemModel->save($relationshipItem);
 
                 $responseData = [
                     'closeModal' => true,
@@ -136,48 +144,43 @@ class LinkFormController extends AbstractFormController
                 return new JsonResponse($responseData);
             }
         } catch (ForbiddenException|NoRelationshipException|NotFoundException $e) {
-            $flashBag->add($e->getMessage(), [], FlashBag::LEVEL_ERROR);
+            $this->flashBag->add($e->getMessage(), [], FlashBag::LEVEL_ERROR);
         }
 
         return $this->delegateView(
             [
-                'returnUrl'      => $customItemRouteProvider->buildContactViewRoute($entityId),
+                'returnUrl'      => $this->routeProvider->buildContactViewRoute($entityId),
                 'viewParameters' => [
                     'entity'       => $relationshipItem,
                     'customObject' => $relationshipObject,
                     'form'         => $form->createView(),
-                    'tmpl'         => $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index',
+                    'tmpl'         => $this->requestStack->getCurrentRequest()->isXmlHttpRequest() ? $this->requestStack->getCurrentRequest()->get('tmpl', 'index') : 'index',
                 ],
                 'contentTemplate' => '@CustomObjects/CustomItem/form.html.twig',
                 'passthroughVars' => [
                     'closeModal'    => false,
                     'callback'      => 'customItemLinkFormLoad',
                     'mauticContent' => 'customItem',
-                    'route'         => $customItemRouteProvider->buildLinkFormRoute($itemId, $entityType, $entityId),
+                    'route'         => $this->routeProvider->buildLinkFormRoute($itemId, $entityType, $entityId),
                 ],
             ]
         );
     }
 
-    protected function getRelationshipItem(
-        CustomItemModel $customItemModel,
-        CustomObject $relationshipObject,
-        CustomItem $customItem,
-        string $entityType,
-        int $entityId
-    ): CustomItem {
+    protected function getRelationshipItem(CustomObject $relationshipObject, CustomItem $customItem, string $entityType, int $entityId): CustomItem
+    {
         /** @var CustomItemXrefCustomItem|null $relationshipItemXref */
         $relationshipItemXref = $customItem->getCustomItemLowerReferences()
-            ->filter(function (CustomItemXrefCustomItem $item) use ($entityType, $entityId): bool {
+            ->filter(function (CustomItemXrefCustomItem $item) use ($entityType, $entityId) {
                 $higher = $item->getCustomItemHigher();
 
                 return $higher->getRelationsByType($entityType)
-                        ->filter(function ($relation) use ($entityId): bool {
+                        ->filter(function ($relation) use ($entityId) {
                             return (int) $relation->getLinkedEntity()->getId() === (int) $entityId;
                         })->count() > 0;
             })->first();
 
-        return $customItemModel->populateCustomFields(
+        return $this->customItemModel->populateCustomFields(
             $relationshipItemXref ? $relationshipItemXref->getCustomItemHigher() : new CustomItem($relationshipObject)
         );
     }

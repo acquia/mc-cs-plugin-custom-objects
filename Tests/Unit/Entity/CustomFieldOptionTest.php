@@ -17,16 +17,32 @@ class CustomFieldOptionTest extends \PHPUnit\Framework\TestCase
     {
         $metadata = $this->createMock(ClassMetadata::class);
         $object   = new CustomFieldOption();
+        $matcher = $this->exactly(5);
 
-        $metadata->expects($this->exactly(5))
-            ->method('addPropertyConstraint')
-            ->withConsecutive(
-                ['label', $this->isInstanceOf(NotBlank::class)],
-                ['label', $this->isInstanceOf(Length::class)],
-                ['value', $this->isInstanceOf(NotNull::class)],
-                ['value', $this->isInstanceOf(Length::class)],
-                ['order', $this->isInstanceOf(NotNull::class)]
-            );
+        $metadata->expects($matcher)
+            ->method('addPropertyConstraint')->willReturnCallback(function (...$parameters) use ($matcher, $metadata) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame('label', $parameters[0]);
+                $this->assertInstanceOf(NotBlank::class, $parameters[1]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame('label', $parameters[0]);
+                $this->assertInstanceOf(Length::class, $parameters[1]);
+            }
+            if ($matcher->numberOfInvocations() === 3) {
+                $this->assertSame('value', $parameters[0]);
+                $this->assertInstanceOf(NotNull::class, $parameters[1]);
+            }
+            if ($matcher->numberOfInvocations() === 4) {
+                $this->assertSame('value', $parameters[0]);
+                $this->assertInstanceOf(Length::class, $parameters[1]);
+            }
+            if ($matcher->numberOfInvocations() === 5) {
+                $this->assertSame('order', $parameters[0]);
+                $this->assertInstanceOf(NotNull::class, $parameters[1]);
+            }
+            return $metadata;
+        });
 
         $object->loadValidatorMetadata($metadata);
     }

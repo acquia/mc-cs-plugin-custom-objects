@@ -4,8 +4,13 @@ declare(strict_types=1);
 
 namespace MauticPlugin\CustomObjectsBundle\Tests\Unit\Controller\CustomItem;
 
-use Mautic\CoreBundle\Model\NotificationModel;
+use Doctrine\Persistence\ManagerRegistry;
+use Mautic\CoreBundle\Factory\ModelFactory;
+use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use Mautic\CoreBundle\Helper\UserHelper;
+use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Service\FlashBag;
+use Mautic\CoreBundle\Translation\Translator;
 use MauticPlugin\CustomObjectsBundle\Controller\CustomItem\BatchDeleteController;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomItem;
 use MauticPlugin\CustomObjectsBundle\Exception\ForbiddenException;
@@ -16,17 +21,17 @@ use MauticPlugin\CustomObjectsBundle\Provider\CustomItemRouteProvider;
 use MauticPlugin\CustomObjectsBundle\Provider\SessionProvider;
 use MauticPlugin\CustomObjectsBundle\Provider\SessionProviderFactory;
 use MauticPlugin\CustomObjectsBundle\Tests\Unit\Controller\ControllerTestCase;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 
-#[\AllowDynamicProperties]
 class BatchDeleteControllerTest extends ControllerTestCase
 {
     private $customItemModel;
     private $sessionProvider;
-    private $sessionProviderFactory;
+    private $flashBag;
     private $permissionProvider;
     private $routeProvider;
-    private $model;
 
     /**
      * @var BatchDeleteController
@@ -37,43 +42,41 @@ class BatchDeleteControllerTest extends ControllerTestCase
     {
         parent::setUp();
 
-        $this->customItemModel        = $this->createMock(CustomItemModel::class);
-        $this->sessionProvider        = $this->createMock(SessionProvider::class);
-        $this->sessionProviderFactory = $this->createMock(SessionProviderFactory::class);
-        $this->permissionProvider     = $this->createMock(CustomItemPermissionProvider::class);
-        $this->routeProvider          = $this->createMock(CustomItemRouteProvider::class);
-        $this->request                = $this->createMock(Request::class);
-
-        $this->requestStack->expects($this->any())
-            ->method('getCurrentRequest')
-            ->willReturn($this->request);
-
-        $this->model                  = $this->createMock(NotificationModel::class);
-        $this->modelFactory->expects($this->once())
-            ->method('getModel')
-            ->willReturn($this->model);
-
-        $this->batchDeleteController  = new BatchDeleteController(
-            $this->managerRegistry,
-            $this->mauticFactory,
-            $this->modelFactory,
-            $this->userHelper,
-            $this->coreParametersHelper,
-            $this->dispatcher,
-            $this->translator,
+        $doctrine             = $this->createMock(ManagerRegistry::class);
+        $modelFactory         = $this->createMock(ModelFactory::class);
+        $userHelper           = $this->createMock(UserHelper::class);
+        $coreParametersHelper = $this->createMock(CoreParametersHelper::class);
+        $dispatcher           = $this->createMock(EventDispatcherInterface::class);
+        $translator           = $this->createMock(Translator::class);
+        $this->flashBag       = $this->createMock(FlashBag::class);
+        $this->requestStack   = $this->createMock(RequestStack::class);
+        $security             = $this->createMock(CorePermissions::class);
+        $sessionProviderFactory      = $this->createMock(SessionProviderFactory::class);
+        $this->customItemModel       = $this->createMock(CustomItemModel::class);
+        $this->sessionProvider       = $this->createMock(SessionProvider::class);
+        $this->permissionProvider    = $this->createMock(CustomItemPermissionProvider::class);
+        $this->routeProvider         = $this->createMock(CustomItemRouteProvider::class);
+        $this->request               = $this->createMock(Request::class);
+        $this->batchDeleteController = new BatchDeleteController(
+            $doctrine,
+            $modelFactory,
+            $userHelper,
+            $coreParametersHelper,
+            $dispatcher,
+            $translator,
             $this->flashBag,
             $this->requestStack,
-            $this->security
+            $security,
+            $this->permissionProvider,
+            $this->routeProvider,
+            $this->customItemModel,
+            $sessionProviderFactory
         );
 
         $this->addSymfonyDependencies($this->batchDeleteController);
 
         $this->request->method('isXmlHttpRequest')->willReturn(true);
-        $this->sessionProviderFactory->method('createItemProvider')->willReturn($this->sessionProvider);
-
-        $this->model->expects($this->once())
-            ->method('getNotificationContent')
-            ->willReturn([[], 'test', 'test']);
+        $sessionProviderFactory->method('createItemProvider')->willReturn($this->sessionProvider);
     }
 
     public function testDeleteActionIfCustomItemNotFound(): void
@@ -97,14 +100,7 @@ class BatchDeleteControllerTest extends ControllerTestCase
             ->method('add')
             ->with('custom.item.error.items.not.found', ['%ids%' => '13,14'], FlashBag::LEVEL_ERROR);
 
-        $this->batchDeleteController->deleteAction(
-            $this->customItemModel,
-            $this->sessionProviderFactory,
-            $this->permissionProvider,
-            $this->routeProvider,
-            $this->flashBag,
-            33
-        );
+        $this->batchDeleteController->deleteAction(33);
     }
 
     public function testDeleteActionIfCustomItemForbidden(): void
@@ -132,14 +128,7 @@ class BatchDeleteControllerTest extends ControllerTestCase
             ->method('add')
             ->with('custom.item.error.items.denied', ['%ids%' => '13,14'], FlashBag::LEVEL_ERROR);
 
-        $this->batchDeleteController->deleteAction(
-            $this->customItemModel,
-            $this->sessionProviderFactory,
-            $this->permissionProvider,
-            $this->routeProvider,
-            $this->flashBag,
-            33
-        );
+        $this->batchDeleteController->deleteAction(33);
     }
 
     public function testDeleteAction(): void
@@ -154,15 +143,29 @@ class BatchDeleteControllerTest extends ControllerTestCase
                     ['ids', '[]', '[13, 14]'],
                 ]
             );
+        $matcher = $this->exactly(2);
 
-        $this->customItemModel
-            ->method('fetchEntity')
-            ->withConsecutive([13], [14])
-            ->willReturn($customItem13, $customItem14);
+        $this->customItemModel->expects($matcher)
+            ->method('fetchEntity')->willReturnCallback(function (...$parameters) use ($matcher, $customItem13) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertEquals(13, $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertEquals(14, $parameters[0]);
+            }
+            return $customItem13;
+        });
+        $matcher = $this->exactly(2);
 
-        $this->customItemModel
-            ->method('delete')
-            ->withConsecutive([$customItem13], [$customItem14]);
+        $this->customItemModel->expects($matcher)
+            ->method('delete')->willReturnCallback(function (...$parameters) use ($matcher, $customItem13, $customItem14) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertEquals($customItem13, $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertEquals($customItem14, $parameters[0]);
+            }
+        });
 
         $this->flashBag->expects($this->once())
             ->method('add')
@@ -176,13 +179,6 @@ class BatchDeleteControllerTest extends ControllerTestCase
             ->method('buildListRoute')
             ->with(33, 3);
 
-        $this->batchDeleteController->deleteAction(
-            $this->customItemModel,
-            $this->sessionProviderFactory,
-            $this->permissionProvider,
-            $this->routeProvider,
-            $this->flashBag,
-            33
-        );
+        $this->batchDeleteController->deleteAction(33);
     }
 }

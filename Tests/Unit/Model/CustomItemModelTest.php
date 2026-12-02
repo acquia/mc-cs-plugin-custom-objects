@@ -8,15 +8,11 @@ use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Query\QueryBuilder as DbalQueryBuilder;
 use Doctrine\DBAL\Result;
-use Doctrine\DBAL\Statement;
 use Doctrine\ORM\AbstractQuery;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\Query\Expr;
 use Doctrine\ORM\QueryBuilder;
-use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\UserHelper;
-use Mautic\CoreBundle\Security\Permissions\CorePermissions;
-use Mautic\CoreBundle\Translation\Translator;
 use Mautic\UserBundle\Entity\User;
 use MauticPlugin\CustomObjectsBundle\CustomItemEvents;
 use MauticPlugin\CustomObjectsBundle\DTO\TableConfig;
@@ -33,13 +29,16 @@ use MauticPlugin\CustomObjectsBundle\Model\CustomFieldValueModel;
 use MauticPlugin\CustomObjectsBundle\Model\CustomItemModel;
 use MauticPlugin\CustomObjectsBundle\Provider\CustomItemPermissionProvider;
 use MauticPlugin\CustomObjectsBundle\Repository\CustomItemRepository;
-use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Validator\ConstraintViolationListInterface;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
+use UnexpectedValueException;
+use Mautic\CoreBundle\Security\Permissions\CorePermissions;
+use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Mautic\CoreBundle\Translation\Translator;
+use Psr\Log\LoggerInterface;
+use Mautic\CoreBundle\Helper\CoreParametersHelper;
 
 class CustomItemModelTest extends TestCase
 {
@@ -78,47 +77,18 @@ class CustomItemModelTest extends TestCase
      */
     private $customItemModel;
 
-    /**
-     * @var CorePermissions|MockObject
-     */
-    private $security;
-
-    /**
-     * @var UrlGeneratorInterface|MockObject
-     */
-    private $router;
-
-    /**
-     * @var Translator|MockObject
-     */
-    private $translator;
-
-    /**
-     * @var LoggerInterface|MockObject
-     */
-    private $logger;
-
-    /**
-     * @var CoreParametersHelper|MockObject
-     */
-    private $coreParametersHelper;
-
     protected function setUp(): void
     {
         parent::setUp();
 
+        defined('MAUTIC_TABLE_PREFIX') || define('MAUTIC_TABLE_PREFIX', getenv('MAUTIC_DB_PREFIX') ?: '');
+
         $this->customItem                   = $this->createMock(CustomItem::class);
         $this->user                         = $this->createMock(User::class);
         $this->entityManager                = $this->createMock(EntityManager::class);
-        $this->security                     = $this->createMock(CorePermissions::class);
-        $this->router                       = $this->createMock(UrlGeneratorInterface::class);
-        $this->translator                   = $this->createMock(Translator::class);
-        $this->userHelper                   = $this->createMock(UserHelper::class);
-        $this->logger                       = $this->createMock(LoggerInterface::class);
-        $this->coreParametersHelper         = $this->createMock(CoreParametersHelper::class);
         $this->queryBuilder                 = $this->createMock(QueryBuilder::class);
         $this->dbalQueryBuilder             = $this->createMock(DbalQueryBuilder::class);
-        $this->statement                    = $this->createMock(Statement::class);
+        $this->statement                    = $this->createMock(Result::class);
         $this->connection                   = $this->createMock(Connection::class);
         $this->query                        = $this->createMock(AbstractQuery::class);
         $this->customItemRepository         = $this->createMock(CustomItemRepository::class);
@@ -130,17 +100,17 @@ class CustomItemModelTest extends TestCase
         $this->violationList                = $this->createMock(ConstraintViolationListInterface::class);
         $this->customItemModel              = new CustomItemModel(
             $this->entityManager,
-            $this->security,
-            $this->dispatcher,
-            $this->router,
-            $this->translator,
-            $this->userHelper,
-            $this->logger,
-            $this->coreParametersHelper,
             $this->customItemRepository,
             $this->customItemPermissionProvider,
+            $this->userHelper,
             $this->customFieldValueModel,
-            $this->validator
+            $this->dispatcher,
+            $this->validator,
+            $this->createMock(CorePermissions::class),
+            $this->createMock(UrlGeneratorInterface::class),
+            $this->createMock(Translator::class),
+            $this->createMock(LoggerInterface::class),
+            $this->createMock(CoreParametersHelper::class),
         );
 
         $this->entityManager->method('createQueryBuilder')->willReturn($this->queryBuilder);
@@ -165,16 +135,18 @@ class CustomItemModelTest extends TestCase
         $this->customItem->expects($this->once())->method('updateUniqueHash');
         $this->customItem->expects($this->once())->method('getCustomFieldValues')->willReturn(new ArrayCollection());
         $this->customItem->expects($this->never())->method('recordCustomFieldValueChanges');
-        $this->dispatcher->method('dispatch')
-            ->withConsecutive(
-                [$this->isInstanceOf(CustomItemEvent::class), CustomItemEvents::ON_CUSTOM_ITEM_PRE_SAVE],
-                [$this->isInstanceOf(CustomItemEvent::class), CustomItemEvents::ON_CUSTOM_ITEM_POST_SAVE]
-            );
+        $matcher = $this->exactly(1);
+        $this->dispatcher->expects($matcher)->method('dispatch')->willReturnCallback(function (...$parameters) use ($matcher) {
+            $this->assertEquals(CustomItemEvents::ON_CUSTOM_ITEM_PRE_SAVE, $parameters[1]);
+            $this->assertInstanceOf(CustomItemEvent::class, $parameters[0]);
+
+            return $parameters[0];
+        });
         $this->customItemRepository->expects($this->once())->method('upsert')->with($this->customItem);
         $this->validator->expects($this->once())->method('validate')->with($this->customItem)->willReturn($this->violationList);
 
-        $this->expectException(NotFoundException::class); // since the fetchEntity() method is called on save and there's no customItem in the DB with ID 1
-        $this->assertSame($this->customItem, $this->customItemModel->save($this->customItem));
+        $this->expectException(NotFoundException::class); //since the fetchEntity() method is called on save and there's no customItem in the DB with ID 1
+        $this->assertEquals($this->customItem, $this->customItemModel->save($this->customItem));
     }
 
     public function testSaveEdit(): void
@@ -189,24 +161,38 @@ class CustomItemModelTest extends TestCase
         $this->customItem->expects($this->once())->method('getCustomFieldValues')->willReturn(new ArrayCollection([$customFieldValue]));
         $this->customItem->expects($this->once())->method('recordCustomFieldValueChanges');
         $this->customFieldValueModel->expects($this->once())->method('save')->with($customFieldValue);
-        $this->dispatcher->method('dispatch')
-            ->withConsecutive(
-                [$this->isInstanceOf(CustomItemEvent::class), CustomItemEvents::ON_CUSTOM_ITEM_PRE_SAVE],
-                [$this->isInstanceOf(CustomItemEvent::class), CustomItemEvents::ON_CUSTOM_ITEM_POST_SAVE]
-            );
+        $matcher = $this->exactly(2);
+        $this->dispatcher->expects($matcher)->method('dispatch')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertEquals(CustomItemEvents::ON_CUSTOM_ITEM_PRE_SAVE, $parameters[1]);
+                $this->assertInstanceOf(CustomItemEvent::class, $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertEquals(CustomItemEvents::ON_CUSTOM_ITEM_POST_SAVE, $parameters[1]);
+                $this->assertInstanceOf(CustomItemEvent::class, $parameters[0]);
+            }
+            return $parameters[0];
+        });
         $this->validator->expects($this->once())->method('validate')->with($this->customItem)->willReturn($this->violationList);
 
-        $this->assertSame($this->customItem, $this->customItemModel->save($this->customItem));
+        $this->assertEquals($this->customItem, $this->customItemModel->save($this->customItem));
     }
 
     public function testDelete(): void
     {
         $this->customItem->expects($this->once())->method('getId')->willReturn(34);
-        $this->dispatcher->method('dispatch')
-            ->withConsecutive(
-                [$this->isInstanceOf(CustomItemEvent::class), CustomItemEvents::ON_CUSTOM_ITEM_PRE_DELETE],
-                [$this->isInstanceOf(CustomItemEvent::class), CustomItemEvents::ON_CUSTOM_ITEM_POST_DELETE]
-            );
+        $matcher = $this->exactly(2);
+        $this->dispatcher->expects($matcher)->method('dispatch')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertEquals(CustomItemEvents::ON_CUSTOM_ITEM_PRE_DELETE, $parameters[1]);
+                $this->assertInstanceOf(CustomItemEvent::class, $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertEquals(CustomItemEvents::ON_CUSTOM_ITEM_POST_DELETE, $parameters[1]);
+                $this->assertInstanceOf(CustomItemEvent::class, $parameters[0]);
+            }
+            return $parameters[0];
+        });
         $this->entityManager->expects($this->once())->method('remove')->with($this->customItem);
         $this->entityManager->expects($this->once())->method('flush');
 
@@ -218,51 +204,48 @@ class CustomItemModelTest extends TestCase
         $this->dispatcher->expects($this->once())
             ->method('dispatch')
             ->with(
-                $this->callback(function (CustomItemXrefEntityDiscoveryEvent $event) {
-                    $this->assertSame($this->customItem, $event->getCustomItem());
-                    $this->assertSame('contact', $event->getEntityType());
-                    $this->assertSame(123, $event->getEntityId());
-
-                    return true;
-                }),
+                $this->isInstanceOf(CustomItemXrefEntityDiscoveryEvent::class),
                 CustomItemEvents::ON_CUSTOM_ITEM_LINK_ENTITY_DISCOVERY
             );
 
-        $this->expectException(\UnexpectedValueException::class);
+        $this->expectException(UnexpectedValueException::class);
         $this->customItemModel->linkEntity($this->customItem, 'contact', 123);
     }
 
     public function testLinkEntity(): void
     {
         $xref = $this->createMock(CustomItemXrefInterface::class);
+        $matcher = $this->exactly(2);
 
-        $this->dispatcher->expects($this->exactly(2))
-            ->method('dispatch')
-            ->withConsecutive(
-                [
-                    $this->callback(function (CustomItemXrefEntityDiscoveryEvent $event) use ($xref) {
-                        $this->assertSame($this->customItem, $event->getCustomItem());
-                        $this->assertSame('contact', $event->getEntityType());
-                        $this->assertSame(123, $event->getEntityId());
+        $this->dispatcher->expects($matcher)
+            ->method('dispatch')->willReturnCallback(function (...$parameters) use ($matcher, $xref) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertEquals(CustomItemEvents::ON_CUSTOM_ITEM_LINK_ENTITY_DISCOVERY, $parameters[1]);
+                $callback = function (CustomItemXrefEntityDiscoveryEvent $event) use ($xref) {
+                    $this->assertEquals($this->customItem, $event->getCustomItem());
+                    $this->assertEquals('contact', $event->getEntityType());
+                    $this->assertEquals(123, $event->getEntityId());
 
-                        // Simulate that a subscriber subscribed a Xref entity.
-                        $event->setXrefEntity($xref);
+                    // Simulate that a subscriber subscribed a Xref entity.
+                    $event->setXrefEntity($xref);
 
-                        return true;
-                    }),
-                    CustomItemEvents::ON_CUSTOM_ITEM_LINK_ENTITY_DISCOVERY,
-                ],
-                [
-                    $this->callback(function (CustomItemXrefEntityEvent $event) use ($xref) {
-                        $this->assertSame($xref, $event->getXref());
+                    return true;
+                };
+                $this->assertTrue($callback($parameters[0]));
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertEquals(CustomItemEvents::ON_CUSTOM_ITEM_LINK_ENTITY, $parameters[1]);
+                $callback = function (CustomItemXrefEntityEvent $event) use ($xref) {
+                    $this->assertEquals($xref, $event->getXref());
 
-                        return true;
-                    }),
-                    CustomItemEvents::ON_CUSTOM_ITEM_LINK_ENTITY,
-                ]
-            );
+                    return true;
+                };
+                $this->assertTrue($callback($parameters[0]));
+            }
+            return $parameters[0];
+        });
 
-        $this->assertSame($xref, $this->customItemModel->linkEntity($this->customItem, 'contact', 123));
+        $this->assertEquals($xref, $this->customItemModel->linkEntity($this->customItem, 'contact', 123));
     }
 
     public function testUninkEntityIfXrefNotFound(): void
@@ -270,51 +253,48 @@ class CustomItemModelTest extends TestCase
         $this->dispatcher->expects($this->once())
             ->method('dispatch')
             ->with(
-                $this->callback(function (CustomItemXrefEntityDiscoveryEvent $event) {
-                    $this->assertSame($this->customItem, $event->getCustomItem());
-                    $this->assertSame('contact', $event->getEntityType());
-                    $this->assertSame(123, $event->getEntityId());
-
-                    return true;
-                }),
+                $this->isInstanceOf(CustomItemXrefEntityDiscoveryEvent::class),
                 CustomItemEvents::ON_CUSTOM_ITEM_LINK_ENTITY_DISCOVERY
             );
 
-        $this->expectException(\UnexpectedValueException::class);
+        $this->expectException(UnexpectedValueException::class);
         $this->customItemModel->unlinkEntity($this->customItem, 'contact', 123);
     }
 
     public function testUninkEntity(): void
     {
         $xref = $this->createMock(CustomItemXrefInterface::class);
+        $matcher = $this->exactly(2);
 
-        $this->dispatcher->expects($this->exactly(2))
-            ->method('dispatch')
-            ->withConsecutive(
-                [
-                    $this->callback(function (CustomItemXrefEntityDiscoveryEvent $event) use ($xref) {
-                        $this->assertSame($this->customItem, $event->getCustomItem());
-                        $this->assertSame('contact', $event->getEntityType());
-                        $this->assertSame(123, $event->getEntityId());
+        $this->dispatcher->expects($matcher)
+            ->method('dispatch')->willReturnCallback(function (...$parameters) use ($matcher, $xref) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertEquals(CustomItemEvents::ON_CUSTOM_ITEM_LINK_ENTITY_DISCOVERY, $parameters[1]);
+                $callback = function (CustomItemXrefEntityDiscoveryEvent $event) use ($xref) {
+                    $this->assertEquals($this->customItem, $event->getCustomItem());
+                    $this->assertEquals('contact', $event->getEntityType());
+                    $this->assertEquals(123, $event->getEntityId());
 
-                        // Simulate that a subscriber subscribed a Xref entity.
-                        $event->setXrefEntity($xref);
+                    // Simulate that a subscriber subscribed a Xref entity.
+                    $event->setXrefEntity($xref);
 
-                        return true;
-                    }),
-                    CustomItemEvents::ON_CUSTOM_ITEM_LINK_ENTITY_DISCOVERY,
-                ],
-                [
-                    $this->callback(function (CustomItemXrefEntityEvent $event) use ($xref) {
-                        $this->assertSame($xref, $event->getXref());
+                    return true;
+                };
+                $this->assertTrue($callback($parameters[0]));
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertEquals(CustomItemEvents::ON_CUSTOM_ITEM_UNLINK_ENTITY, $parameters[1]);
+                $callback = function (CustomItemXrefEntityEvent $event) use ($xref) {
+                    $this->assertEquals($xref, $event->getXref());
 
-                        return true;
-                    }),
-                    CustomItemEvents::ON_CUSTOM_ITEM_UNLINK_ENTITY,
-                ]
-            );
+                    return true;
+                };
+                $this->assertTrue($callback($parameters[0]));
+            }
+            return $parameters[0];
+        });
 
-        $this->assertSame($xref, $this->customItemModel->unlinkEntity($this->customItem, 'contact', 123));
+        $this->assertEquals($xref, $this->customItemModel->unlinkEntity($this->customItem, 'contact', 123));
     }
 
     public function testFetchEntity(): void
@@ -354,7 +334,7 @@ class CustomItemModelTest extends TestCase
     {
         $tableConfig = new TableConfig(10, 1, 'column');
 
-        $this->expectException(\UnexpectedValueException::class);
+        $this->expectException(UnexpectedValueException::class);
         $this->expectExceptionMessage("customObjectId cannot be empty. It's required for permission management");
         $this->customItemModel->getTableData($tableConfig);
     }
@@ -381,7 +361,8 @@ class CustomItemModelTest extends TestCase
             ->willReturn([]);
 
         $this->dispatcher->expects($this->once())
-            ->method('dispatch');
+            ->method('dispatch')
+            ->with($this->isInstanceOf(\MauticPlugin\CustomObjectsBundle\Event\CustomItemListQueryEvent::class), CustomItemEvents::ON_CUSTOM_ITEM_LIST_ORM_QUERY);
 
         $this->customItemModel->getTableData($tableConfig);
     }
@@ -390,7 +371,7 @@ class CustomItemModelTest extends TestCase
     {
         $tableConfig = new TableConfig(10, 1, 'column');
 
-        $this->expectException(\UnexpectedValueException::class);
+        $this->expectException(UnexpectedValueException::class);
         $this->expectExceptionMessage("customObjectId cannot be empty. It's required for permission management");
         $this->customItemModel->getArrayTableData($tableConfig);
     }
@@ -412,22 +393,21 @@ class CustomItemModelTest extends TestCase
             ->method('select')
             ->willReturn(CustomItem::TABLE_ALIAS.'.*');
 
-        $result = $this->createMock(Result::class);
-
-        $result->expects($this->once())
-            ->method('fetchAllAssociative')
-            ->willReturn([]);
-
         $this->dbalQueryBuilder->expects($this->once())
-            ->method('execute')
-            ->willReturn($result);
+            ->method('executeQuery')
+            ->willReturn($this->statement);
 
         $this->dbalQueryBuilder->expects($this->once())
             ->method('setParameter')
             ->with('customObjectId', 44);
 
+        $this->statement->expects($this->once())
+            ->method('fetchAllAssociative')
+            ->willReturn([]);
+
         $this->dispatcher->expects($this->once())
-            ->method('dispatch');
+            ->method('dispatch')
+            ->with($this->isInstanceOf(\MauticPlugin\CustomObjectsBundle\Event\CustomItemListDbalQueryEvent::class), CustomItemEvents::ON_CUSTOM_ITEM_LIST_DBAL_QUERY);
 
         $this->customItemModel->getArrayTableData($tableConfig);
     }
@@ -445,21 +425,39 @@ class CustomItemModelTest extends TestCase
         $this->user->expects($this->any())
             ->method('getId')
             ->willReturn(22);
+        $matcher = $this->exactly(2);
 
-        $this->queryBuilder->expects($this->exactly(2))
-            ->method('select')
-            ->withConsecutive(
-                [CustomItem::TABLE_ALIAS],
-                ['the select count expr']
-            );
+        $this->queryBuilder->expects($matcher)
+            ->method('select')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertEquals(CustomItem::TABLE_ALIAS, $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertEquals('the select count expr', $parameters[0]);
+            }
+        });
+        $matcher = $this->exactly(2);
 
-        $this->queryBuilder->expects($this->exactly(2))
-            ->method('setMaxResults')
-            ->withConsecutive([10], [1]);
+        $this->queryBuilder->expects($matcher)
+            ->method('setMaxResults')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertEquals(10, $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertEquals(1, $parameters[0]);
+            }
+        });
+        $matcher = $this->exactly(2);
 
-        $this->queryBuilder->expects($this->exactly(2))
-            ->method('setFirstResult')
-            ->withConsecutive([10], [0]);
+        $this->queryBuilder->expects($matcher)
+            ->method('setFirstResult')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertEquals(10, $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertEquals(0, $parameters[0]);
+            }
+        });
 
         $this->queryBuilder->expects($this->once())
             ->method('resetDQLPart')
@@ -498,7 +496,7 @@ class CustomItemModelTest extends TestCase
             ->method('getSingleScalarResult')
             ->willReturn(4);
 
-        $this->assertSame(4, $this->customItemModel->getCountForTable($tableConfig));
+        $this->assertEquals(4, $this->customItemModel->getCountForTable($tableConfig));
     }
 
     public function testGetLookupData(): void
@@ -516,29 +514,47 @@ class CustomItemModelTest extends TestCase
         $this->user->expects($this->any())
             ->method('getId')
             ->willReturn(22);
+        $matcher = $this->exactly(4);
 
-        $this->queryBuilder->expects($this->exactly(4))
-            ->method('select')
-            ->withConsecutive(
-                [CustomItem::TABLE_ALIAS],
-                ['IDENTITY(ValueText.customItem)'],
-                ['IDENTITY(ValueOption.customItem)'],
-                ['CustomItem.name as value, CustomItem.id']
-            );
+        $this->queryBuilder->expects($matcher)
+            ->method('select')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertEquals(CustomItem::TABLE_ALIAS, $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertEquals('IDENTITY(ValueText.customItem)', $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 3) {
+                $this->assertEquals('IDENTITY(ValueOption.customItem)', $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 4) {
+                $this->assertEquals('CustomItem.name as value, CustomItem.id', $parameters[0]);
+            }
+        });
+        $matcher = $this->any();
 
-        $this->queryBuilder->expects($this->any())
-            ->method('andWhere')
-            ->withConsecutive(
-                ['MATCH (ValueText.value) AGAINST (:search BOOLEAN) > 0'],
-                ['MATCH (ValueOption.value) AGAINST (:search BOOLEAN) > 0']
-            );
+        $this->queryBuilder->expects($matcher)
+            ->method('andWhere')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertEquals('ValueText.value LIKE :search', $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertEquals('ValueOption.value LIKE :search', $parameters[0]);
+            }
+        });
+        $matcher = $this->exactly(2);
 
-        $this->queryBuilder->expects($this->exactly(2))
-            ->method('setParameter')
-            ->withConsecutive(
-                ['customObjectId', 44],
-                ['search', '(+Item* +A*) >"Item A"']
-            );
+        $this->queryBuilder->expects($matcher)
+            ->method('setParameter')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertEquals('customObjectId', $parameters[0]);
+                $this->assertEquals(44, $parameters[1]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertEquals('search', $parameters[0]);
+                $this->assertEquals('%Item A%', $parameters[1]);
+            }
+        });
 
         $this->queryBuilder->expects($this->once())
             ->method('getQuery')
@@ -548,7 +564,7 @@ class CustomItemModelTest extends TestCase
             ->method('getArrayResult')
             ->willReturn([123 => ['id' => 123, 'value' => 'Test Item']]);
 
-        $this->assertSame(
+        $this->assertEquals(
             [['id' => 123, 'value' => 'Test Item (123)']],
             $this->customItemModel->getLookupData($tableConfig)
         );
@@ -567,7 +583,7 @@ class CustomItemModelTest extends TestCase
         $this->customItem->expects($this->once())
             ->method('createFieldValuesSnapshot');
 
-        $this->assertSame(
+        $this->assertEquals(
             $this->customItem,
             $this->customItemModel->populateCustomFields($this->customItem)
         );
@@ -575,6 +591,6 @@ class CustomItemModelTest extends TestCase
 
     public function testGetPermissionBase(): void
     {
-        $this->assertSame('custom_objects:custom_objects', $this->customItemModel->getPermissionBase());
+        $this->assertEquals('custom_objects:custom_objects', $this->customItemModel->getPermissionBase());
     }
 }

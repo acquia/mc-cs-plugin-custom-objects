@@ -12,36 +12,38 @@ use MauticPlugin\CustomObjectsBundle\Exception\NotFoundException;
 use MauticPlugin\CustomObjectsBundle\Model\CustomItemModel;
 use MauticPlugin\CustomObjectsBundle\Provider\CustomItemPermissionProvider;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use UnexpectedValueException;
 
 class LinkController extends JsonController
 {
-    public function saveAction(
-        CustomItemModel $customItemModel,
-        CustomItemPermissionProvider $permissionProvider,
-        FlashBag $flashBag,
-        int $itemId,
-        string $entityType,
-        int $entityId
-    ): JsonResponse {
+    public function __construct(
+        private FlashBag $flashBag,
+        private CustomItemModel $customItemModel,
+        private CustomItemPermissionProvider $permissionProvider,
+    ) {
+    }
+    
+    public function saveAction(int $itemId, string $entityType, int $entityId): JsonResponse
+    {
         try {
-            $customItem = $customItemModel->fetchEntity($itemId);
+            $customItem = $this->customItemModel->fetchEntity($itemId);
 
-            $permissionProvider->canEdit($customItem);
+            $this->permissionProvider->canEdit($customItem);
 
-            $customItemModel->linkEntity($customItem, $entityType, $entityId);
+            $this->customItemModel->linkEntity($customItem, $entityType, $entityId);
 
-            $flashBag->add(
+            $this->flashBag->add(
                 'custom.item.linked',
                 ['%itemId%' => $customItem->getId(), '%itemName%' => $customItem->getName(), '%entityType%' => $entityType, '%entityId%' => $entityId]
             );
-        } catch (UniqueConstraintViolationException) {
-            $flashBag->add(
+        } catch (UniqueConstraintViolationException $e) {
+            $this->flashBag->add(
                 'custom.item.error.link.exists.already',
                 ['%itemId%' => $itemId, '%entityType%' => $entityType, '%entityId%' => $entityId],
                 FlashBag::LEVEL_ERROR
             );
-        } catch (ForbiddenException|NotFoundException|\UnexpectedValueException $e) {
-            $flashBag->add($e->getMessage(), [], FlashBag::LEVEL_ERROR);
+        } catch (ForbiddenException|NotFoundException|UnexpectedValueException $e) {
+            $this->flashBag->add($e->getMessage(), [], FlashBag::LEVEL_ERROR);
         }
 
         return $this->renderJson();

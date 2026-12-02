@@ -13,7 +13,7 @@ class CustomObjectTypeValuesValidator extends ConstraintValidator
     /**
      * @param CustomObject $customObject
      */
-    public function validate($customObject, Constraint $constraint): void
+    public function validate($customObject, Constraint $constraint)
     {
         if (CustomObject::TYPE_RELATIONSHIP === $customObject->getType()) {
             if (null === $customObject->getMasterObject()) {

@@ -26,15 +26,48 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
 
 class CustomFieldType extends AbstractType
 {
-    private bool $isCustomObjectForm;
+    /**
+     * @var CustomObjectRepository
+     */
+    private $customObjectRepository;
+
+    /**
+     * @var CustomFieldTypeProvider
+     */
+    private $customFieldTypeProvider;
+
+    /**
+     * @var ParamsToStringTransformer
+     */
+    private $paramsToStringTransformer;
+
+    /**
+     * @var OptionsToStringTransformer
+     */
+    private $optionsToStringTransformer;
+
+    /**
+     * @var CustomFieldFactory
+     */
+    private $customFieldFactory;
+
+    /**
+     * @var bool
+     */
+    private $isCustomObjectForm;
 
     public function __construct(
-        private CustomObjectRepository $customObjectRepository,
-        private CustomFieldTypeProvider $customFieldTypeProvider,
-        private ParamsToStringTransformer $paramsToStringTransformer,
-        private OptionsToStringTransformer $optionsToStringTransformer,
-        private CustomFieldFactory $customFieldFactory
+        CustomObjectRepository $customObjectRepository,
+        CustomFieldTypeProvider $customFieldTypeProvider,
+        ParamsToStringTransformer $paramsToStringTransformer,
+        OptionsToStringTransformer $optionsToStringTransformer,
+        CustomFieldFactory $customFieldFactory
     ) {
+        $this->customObjectRepository     = $customObjectRepository;
+        $this->customFieldTypeProvider    = $customFieldTypeProvider;
+        $this->paramsToStringTransformer  = $paramsToStringTransformer;
+        $this->optionsToStringTransformer = $optionsToStringTransformer;
+        $this->customFieldFactory         = $customFieldFactory;
     }
 
     /**
@@ -95,8 +128,8 @@ class CustomFieldType extends AbstractType
         $resolver->setDefaults(
             [
                 'data_class'         => CustomField::class,
-                'empty_data'         => function (FormInterface $form): CustomField {
-                    $type         = $form->get('type')->getData();
+                'empty_data'         => function (FormInterface $form) {
+                    $type = $form->get('type')->getData();
                     $customObject = $form->get('customObject')->getData();
 
                     return $this->customFieldFactory->create($type, $customObject);
@@ -166,8 +199,8 @@ class CustomFieldType extends AbstractType
         $builder->addEventListener(FormEvents::PRE_SET_DATA, function (FormEvent $event): void {
             /** @var CustomField $customField */
             $customField = $event->getData();
-            $form        = $event->getForm();
-            $hasChoices  = $customField->getTypeObject()->hasChoices();
+            $form = $event->getForm();
+            $hasChoices = $customField->getTypeObject()->hasChoices();
 
             $this->createDefaultValueInput($form, $customField);
 
@@ -223,7 +256,6 @@ class CustomFieldType extends AbstractType
             FormButtonsType::class,
             [
                 'apply_text'     => '',
-                'cancel_onclick' => "mQuery('form[name=custom_field]').attr('method', 'get').attr('action', mQuery('form[name=custom_field]').attr('action').replace('/save', '/cancel'));",
             ]
         );
 
@@ -237,9 +269,9 @@ class CustomFieldType extends AbstractType
     private function buildPanelFormFields(FormBuilderInterface $builder): void
     {
         $builder->addEventListener(FormEvents::PRE_SET_DATA, function (FormEvent $event): void {
-            /** @var ?CustomField $customField */
+            /** @var CustomField $customField */
             $customField = $event->getData();
-            $form        = $event->getForm();
+            $form = $event->getForm();
 
             if (!$customField) {
                 // Custom field is new without data fetched from DB
@@ -335,7 +367,7 @@ class CustomFieldType extends AbstractType
             // Set proper type object when creating new custom field
             /** @var CustomField $customField */
             $customField = $event->getData();
-            $form        = $event->getForm();
+            $form = $event->getForm();
 
             if (!$customField->getTypeObject() && $customField->getType()) {
                 $customField->setTypeObject($this->customFieldTypeProvider->getType($customField->getType()));

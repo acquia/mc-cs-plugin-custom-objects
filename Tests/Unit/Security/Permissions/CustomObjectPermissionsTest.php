@@ -12,7 +12,7 @@ use MauticPlugin\CustomObjectsBundle\Security\Permissions\CustomObjectPermission
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Form\FormBuilderInterface;
-use Symfony\Contracts\Translation\TranslatorInterface;
+use Mautic\CoreBundle\Translation\Translator;
 
 class CustomObjectPermissionsTest extends TestCase
 {
@@ -42,7 +42,7 @@ class CustomObjectPermissionsTest extends TestCase
     private $configProvider;
 
     /**
-     * @var MockObject|TranslatorInterface
+     * @var MockObject|Translator
      */
     private $translator;
 
@@ -60,7 +60,7 @@ class CustomObjectPermissionsTest extends TestCase
         $this->customObject         = $this->createMock(CustomObject::class);
         $this->configProvider       = $this->createMock(ConfigProvider::class);
         $this->formBuilder          = $this->createMock(FormBuilderInterface::class);
-        $this->translator           = $this->createMock(TranslatorInterface::class);
+        $this->translator           = $this->createMock(Translator::class);
         $this->permissions          = new CustomObjectPermissions(
             $this->coreParametersHelper,
             $this->customObjectModel,
@@ -166,14 +166,21 @@ class CustomObjectPermissionsTest extends TestCase
         $this->customObjectModel->expects($this->once())
             ->method('getEntities')
             ->willReturn([$objectId => $this->customObject]);
+        $matcher = $this->exactly(3);
 
-        $this->formBuilder->expects($this->exactly(3))
-            ->method('add')
-            ->withConsecutive(
-                ['custom_objects:custom_fields'],
-                ['custom_objects:custom_objects'],
-                ["custom_objects:$objectId"]
-            );
+        $this->formBuilder->expects($matcher)
+            ->method('add')->willReturnCallback(function (...$parameters) use ($matcher, $objectId) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame('custom_objects:custom_fields', $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame('custom_objects:custom_objects', $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 3) {
+                $this->assertSame("custom_objects:$objectId", $parameters[0]);
+            }
+            return $this->formBuilder;
+        });
 
         $this->permissions->buildForm($this->formBuilder, [], []);
     }

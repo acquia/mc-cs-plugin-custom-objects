@@ -4,6 +4,13 @@ declare(strict_types=1);
 
 namespace MauticPlugin\CustomObjectsBundle\Tests\Unit\Controller\CustomItem;
 
+use Doctrine\Persistence\ManagerRegistry;
+use Mautic\CoreBundle\Factory\ModelFactory;
+use Mautic\CoreBundle\Helper\CoreParametersHelper;
+use Mautic\CoreBundle\Helper\UserHelper;
+use Mautic\CoreBundle\Security\Permissions\CorePermissions;
+use Mautic\CoreBundle\Service\FlashBag;
+use Mautic\CoreBundle\Translation\Translator;
 use MauticPlugin\CustomObjectsBundle\Controller\CustomItem\CancelController;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomItem;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomObject;
@@ -12,13 +19,13 @@ use MauticPlugin\CustomObjectsBundle\Provider\CustomItemRouteProvider;
 use MauticPlugin\CustomObjectsBundle\Provider\SessionProvider;
 use MauticPlugin\CustomObjectsBundle\Provider\SessionProviderFactory;
 use MauticPlugin\CustomObjectsBundle\Tests\Unit\Controller\ControllerTestCase;
-use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\HttpFoundation\RequestStack;
 
 class CancelControllerTest extends ControllerTestCase
 {
     private const OBJECT_ID = 33;
 
-    private $sessionProviderFactory;
     private $sessionProvider;
     private $routeProvider;
     private $customItemModel;
@@ -32,32 +39,38 @@ class CancelControllerTest extends ControllerTestCase
     {
         parent::setUp();
 
-        $this->sessionProviderFactory = $this->createMock(SessionProviderFactory::class);
-        $this->sessionProvider        = $this->createMock(SessionProvider::class);
-        $this->routeProvider          = $this->createMock(CustomItemRouteProvider::class);
-        $this->customItemModel        = $this->createMock(CustomItemModel::class);
-        $this->request                = $this->createMock(Request::class);
+        $doctrine             = $this->createMock(ManagerRegistry::class);
+        $modelFactory         = $this->createMock(ModelFactory::class);
+        $userHelper           = $this->createMock(UserHelper::class);
+        $coreParametersHelper = $this->createMock(CoreParametersHelper::class);
+        $dispatcher           = $this->createMock(EventDispatcherInterface::class);
+        $translator           = $this->createMock(Translator::class);
+        $flashBag             = $this->createMock(FlashBag::class);
+        $this->requestStack   = $this->createMock(RequestStack::class);
+        $security             = $this->createMock(CorePermissions::class);
+        $sessionProviderFactory = $this->createMock(SessionProviderFactory::class);
+        $this->sessionProvider  = $this->createMock(SessionProvider::class);
+        $this->routeProvider    = $this->createMock(CustomItemRouteProvider::class);
+        $this->customItemModel  = $this->createMock(CustomItemModel::class);
 
-        $this->requestStack->expects($this->any())
-            ->method('getCurrentRequest')
-            ->willReturn($this->request);
-
-        $this->cancelController       = new CancelController(
-            $this->managerRegistry,
-            $this->mauticFactory,
-            $this->modelFactory,
-            $this->userHelper,
-            $this->coreParametersHelper,
-            $this->dispatcher,
-            $this->translator,
-            $this->flashBag,
+        $this->cancelController = new CancelController(
+            $doctrine,
+            $modelFactory,
+            $userHelper,
+            $coreParametersHelper,
+            $dispatcher,
+            $translator,
+            $flashBag,
             $this->requestStack,
-            $this->security
+            $security,
+            $sessionProviderFactory,
+            $this->routeProvider,
+            $this->customItemModel
         );
 
         $this->addSymfonyDependencies($this->cancelController);
 
-        $this->sessionProviderFactory->method('createItemProvider')->willReturn($this->sessionProvider);
+        $sessionProviderFactory->method('createItemProvider')->willReturn($this->sessionProvider);
     }
 
     public function testCancelAction(): void
@@ -76,12 +89,7 @@ class CancelControllerTest extends ControllerTestCase
             ->with(self::OBJECT_ID, $pageNumber)
             ->willReturn('some/route');
 
-        $this->cancelController->cancelAction(
-            $this->sessionProviderFactory,
-            $this->routeProvider,
-            $this->customItemModel,
-            self::OBJECT_ID
-        );
+        $this->cancelController->cancelAction(self::OBJECT_ID);
     }
 
     public function testCancelActionWithEntityUnlock(): void
@@ -108,12 +116,6 @@ class CancelControllerTest extends ControllerTestCase
             ->with(self::OBJECT_ID, $pageNumber)
             ->willReturn('some/route');
 
-        $this->cancelController->cancelAction(
-            $this->sessionProviderFactory,
-            $this->routeProvider,
-            $this->customItemModel,
-            self::OBJECT_ID,
-            $customItemId
-        );
+        $this->cancelController->cancelAction(self::OBJECT_ID, $customItemId);
     }
 }

@@ -52,13 +52,20 @@ class AbstractCustomFieldValueTest extends \PHPUnit\Framework\TestCase
     public function testLoadValidatorMetadata(): void
     {
         $metadata = $this->createMock(ClassMetadata::class);
+        $matcher = $this->exactly(2);
 
-        $metadata->expects($this->exactly(2))
-            ->method('addPropertyConstraint')
-            ->withConsecutive(
-                ['customField', $this->isInstanceOf(NotBlank::class)],
-                ['customItem', $this->isInstanceOf(NotBlank::class)]
-            );
+        $metadata->expects($matcher)
+            ->method('addPropertyConstraint')->willReturnCallback(function (...$parameters) use ($matcher, $metadata) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame('customField', $parameters[0]);
+                $this->assertInstanceOf(NotBlank::class, $parameters[1]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame('customItem', $parameters[0]);
+                $this->assertInstanceOf(NotBlank::class, $parameters[1]);
+            }
+            return $metadata;
+        });
 
         $metadata->expects($this->once())
             ->method('addConstraint')

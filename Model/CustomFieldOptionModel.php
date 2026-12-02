@@ -8,9 +8,18 @@ use Doctrine\ORM\EntityManager;
 
 class CustomFieldOptionModel
 {
+    /**
+     * @var EntityManager
+     */
+    private $entityManager;
+
+    /**
+     * CustomFieldOptionModel constructor.
+     */
     public function __construct(
-        private EntityManager $entityManager
+        EntityManager $entityManager
     ) {
+        $this->entityManager = $entityManager;
     }
 
     /**

@@ -16,18 +16,25 @@ use MauticPlugin\CustomObjectsBundle\Exception\NotFoundException;
 use MauticPlugin\CustomObjectsBundle\Helper\CsvHelper;
 use Symfony\Component\Form\DataTransformerInterface;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
-use Symfony\Contracts\Translation\TranslatorInterface;
+use Mautic\CoreBundle\Translation\Translator;
 
 abstract class AbstractMultivalueType extends AbstractCustomFieldType
 {
     public const TABLE_NAME = 'custom_field_value_option';
 
+    /**
+     * @var CsvHelper
+     */
+    private $csvHelper;
+
     public function __construct(
-        TranslatorInterface $translator,
+        Translator $translator,
         FilterOperatorProviderInterface $filterOperatorProvider,
-        private CsvHelper $csvHelper
+        CsvHelper $csvHelper
     ) {
         parent::__construct($translator, $filterOperatorProvider);
+
+        $this->csvHelper = $csvHelper;
     }
 
     /**
@@ -87,7 +94,7 @@ abstract class AbstractMultivalueType extends AbstractCustomFieldType
         }
 
         $options        = $customField->getOptions();
-        $possibleValues = $options->map(function (CustomFieldOption $option): string {
+        $possibleValues = $options->map(function (CustomFieldOption $option) {
             return $option->getValue();
         })->getValues();
 
@@ -122,7 +129,7 @@ abstract class AbstractMultivalueType extends AbstractCustomFieldType
         foreach ($values as $value) {
             try {
                 $labels[] = $fieldValue->getCustomField()->valueToLabel((string) $value);
-            } catch (NotFoundException) {
+            } catch (NotFoundException $e) {
                 // When the value does not exist anymore, use the value instead.
                 $labels[] = $value;
             }

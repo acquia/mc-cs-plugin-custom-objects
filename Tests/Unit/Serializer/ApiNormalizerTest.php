@@ -96,14 +96,31 @@ class ApiNormalizerTest extends TestCase
         $classOption     = CustomFieldOption::class;
         $customOptionOne = $this->createMock(CustomFieldOption::class);
         $customOptionTwo = $this->createMock(CustomFieldOption::class);
-        $this->normalizerInterface
-            ->method('denormalize')
-            ->withConsecutive(
-                [$options[0], $classOption, null, []],
-                [$options[1], $classOption, null, []],
-                [$dataReduced, $class, null, []]
-            )
-            ->willReturnOnConsecutiveCalls($customOptionOne, $customOptionTwo, $customField);
+        $matcher = $this->exactly(3);
+        $this->normalizerInterface->expects($matcher)
+            ->method('denormalize')->willReturnCallback(function (...$parameters) use ($matcher, $options, $classOption, $dataReduced, $class) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame($options[0], $parameters[0]);
+                $this->assertSame($classOption, $parameters[1]);
+                $this->assertSame(null, $parameters[2]);
+                $this->assertSame([], $parameters[3]);
+                return $customOptionOne;
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame($options[1], $parameters[0]);
+                $this->assertSame($classOption, $parameters[1]);
+                $this->assertSame(null, $parameters[2]);
+                $this->assertSame([], $parameters[3]);
+                return $customOptionTwo;
+            }
+            if ($matcher->numberOfInvocations() === 3) {
+                $this->assertSame($dataReduced, $parameters[0]);
+                $this->assertSame($class, $parameters[1]);
+                $this->assertSame(null, $parameters[2]);
+                $this->assertSame([], $parameters[3]);
+                return $customField;
+            }
+        });
         $customFieldType = $this->createMock(CustomFieldTypeInterface::class);
         $this->customFieldTypeProvider
             ->expects($this->once())
@@ -114,9 +131,16 @@ class ApiNormalizerTest extends TestCase
             ->expects($this->once())
             ->method('setTypeObject')
             ->with($customFieldType);
-        $customField
-            ->method('addOption')
-            ->withConsecutive([$customOptionOne], [$customOptionTwo]);
+        $matcher = $this->exactly(2);
+        $customField->expects($matcher)
+            ->method('addOption')->willReturnCallback(function (...$parameters) use ($matcher, $customOptionOne, $customOptionTwo) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame($customOptionOne, $parameters[0]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame($customOptionTwo, $parameters[0]);
+            }
+        });
         $customField
             ->expects($this->once())
             ->method('setDefaultValue')

@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace MauticPlugin\CustomObjectsBundle\Exception;
 
+use Exception;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomField;
 
-class InvalidValueException extends \Exception
+class InvalidValueException extends Exception
 {
-    private ?CustomField $customField = null;
+    /**
+     * @var CustomField|null
+     */
+    private $customField;
 
     public function setCustomField(CustomField $customField): void
     {

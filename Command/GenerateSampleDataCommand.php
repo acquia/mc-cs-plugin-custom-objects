@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace MauticPlugin\CustomObjectsBundle\Command;
 
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\Exception;
 use Doctrine\ORM\EntityManager;
 use MauticPlugin\CustomObjectsBundle\Helper\RandomHelper;
 use Symfony\Component\Console\Command\Command;
@@ -18,15 +17,30 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 
 class GenerateSampleDataCommand extends Command
 {
-    private Connection $connection;
+    /**
+     * @var EntityManager
+     */
+    private $entityManager;
+
+    /**
+     * @var RandomHelper
+     */
+    private $randomHelper;
+
+    /**
+     * @var Connection
+     */
+    private $connection;
 
     public function __construct(
-        private EntityManager $entityManager,
-        private RandomHelper $randomHelper
+        EntityManager $entityManager,
+        RandomHelper $randomHelper
     ) {
         parent::__construct();
 
-        $this->connection = $entityManager->getConnection();
+        $this->entityManager     = $entityManager;
+        $this->randomHelper      = $randomHelper;
+        $this->connection        = $entityManager->getConnection();
     }
 
     /**
@@ -52,7 +66,7 @@ class GenerateSampleDataCommand extends Command
         parent::configure();
     }
 
-    protected function execute(InputInterface $input, OutputInterface $output)
+    protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io       = new SymfonyStyle($input, $output);
         $enquirer = $this->getHelper('question');
@@ -96,6 +110,7 @@ class GenerateSampleDataCommand extends Command
 
     /**
      * @return int[]
+     *
      */
     private function createCustomObjectsWithItems(): array
     {
@@ -133,16 +148,13 @@ class GenerateSampleDataCommand extends Command
         return [$coProductId, $cfPriceId, $coOrderId];
     }
 
-    /**
-     * @throws Exception
-     */
     private function cleanupDB(): void
     {
         $query = 'delete from '.MAUTIC_TABLE_PREFIX.'leads where 1';
-        $this->connection->executeQuery($query);
+        $this->connection->query($query);
 
         $query = 'delete from '.MAUTIC_TABLE_PREFIX.'custom_object where 1';
-        $this->connection->executeQuery($query);
+        $this->connection->query($query);
     }
 
     private function generateContact(int $coProductId, int $cfPriceId, int $coOrderId, int $priceLimit): void
@@ -206,11 +218,8 @@ class GenerateSampleDataCommand extends Command
     }
 
     /**
-     * @param array<int|string, mixed> $row
-     *
      * @return int Last inserted row ID
      *
-     * @throws Exception
      */
     private function insertInto(string $table, array $row): int
     {
@@ -241,7 +250,7 @@ class GenerateSampleDataCommand extends Command
             VALUES ($values)
         ";
 
-        $this->connection->executeQuery($query);
+        $this->connection->query($query);
 
         return (int) $this->connection->lastInsertId();
     }

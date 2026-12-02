@@ -17,7 +17,6 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 class CustomItemsScheduledExportCommand extends Command
 {
     public const COMMAND_NAME = 'mautic:custom_items:scheduled_export';
-
     public function __construct(
         private CustomItemExportSchedulerModel $customItemExportSchedulerModel,
         private EventDispatcherInterface $eventDispatcher,

@@ -14,23 +14,59 @@ use MauticPlugin\CustomObjectsBundle\Provider\CustomItemRouteProvider;
 use MauticPlugin\CustomObjectsBundle\Provider\SessionProviderFactory;
 use MauticPlugin\CustomObjectsBundle\Repository\CustomItemRepository;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
-use Symfony\Contracts\Translation\TranslatorInterface;
+use Mautic\CoreBundle\Translation\Translator;
 
 class ContactTabSubscriber implements EventSubscriberInterface
 {
     /**
+     * @var Translator
+     */
+    private $translator;
+
+    /**
+     * @var CustomObjectModel
+     */
+    private $customObjectModel;
+
+    /**
+     * @var CustomItemRepository
+     */
+    private $customItemRepository;
+
+    /**
+     * @var ConfigProvider
+     */
+    private $configProvider;
+
+    /**
+     * @var CustomItemRouteProvider
+     */
+    private $customItemRouteProvider;
+
+    /**
      * @var CustomObject[]
      */
-    private array $customObjects = [];
+    private $customObjects = [];
+
+    /**
+     * @var SessionProviderFactory
+     */
+    private $sessionProviderFactory;
 
     public function __construct(
-        private CustomObjectModel $customObjectModel,
-        private CustomItemRepository $customItemRepository,
-        private ConfigProvider $configProvider,
-        private TranslatorInterface $translator,
-        private CustomItemRouteProvider $customItemRouteProvider,
-        private SessionProviderFactory $sessionProviderFactory
+        CustomObjectModel $customObjectModel,
+        CustomItemRepository $customItemRepository,
+        ConfigProvider $configProvider,
+        Translator $translator,
+        CustomItemRouteProvider $customItemRouteProvider,
+        SessionProviderFactory $sessionProviderFactory
     ) {
+        $this->customObjectModel       = $customObjectModel;
+        $this->customItemRepository    = $customItemRepository;
+        $this->configProvider          = $configProvider;
+        $this->translator              = $translator;
+        $this->customItemRouteProvider = $customItemRouteProvider;
+        $this->sessionProviderFactory  = $sessionProviderFactory;
     }
 
     /**
@@ -66,8 +102,6 @@ class ContactTabSubscriber implements EventSubscriberInterface
 
                 $event->addTemplate('@CustomObjects/SubscribedEvents/Tab/link.html.twig', $data);
             }
-
-            $event->addTemplate('@CustomObjects/SubscribedEvents/Tab/modal.html.twig');
         }
 
         if ($event->checkContext('@MauticLead/Lead/lead.html.twig', 'tabs.content')) {
@@ -93,11 +127,15 @@ class ContactTabSubscriber implements EventSubscriberInterface
                     'linkHeader'        => $this->translator->trans('custom.item.link.existing.modal.header.contact', ['%object%' => $object->getNameSingular()]),
                     'searchRoute'       => $this->customItemRouteProvider->buildListRoute($objectId, 1, $entityType, $contactId),
                     'newRoute'          => $this->customItemRouteProvider->buildNewRouteWithRedirectToContact($objectId, $contactId),
-                    'linkRoute'         => $this->customItemRouteProvider->buildListRoute($objectId, 1, $entityType, $contactId, ['lookup' => 1, 'search' => '']),
+                    'linkRoute'         => $this->customItemRouteProvider->buildListRoute($objectId, 1, $entityType, $contactId, ['lookup' => 1, 'search' => '', 'modal' => 1]),
                     'namespace'         => $sessionProvider->getNamespace(),
                 ];
 
                 $event->addTemplate('@CustomObjects/SubscribedEvents/Tab/content.html.twig', $data);
+            }
+
+            if ($objects) {
+                $event->addTemplate('@CustomObjects/SubscribedEvents/Tab/modal.html.twig');
             }
         }
     }

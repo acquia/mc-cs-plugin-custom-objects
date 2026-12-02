@@ -7,7 +7,6 @@ namespace MauticPlugin\CustomObjectsBundle\Tests\Unit\EventListener;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\DBAL\Query\QueryBuilder;
 use Mautic\CampaignBundle\Entity\Campaign;
-use Mautic\CampaignBundle\Entity\Event;
 use Mautic\CampaignBundle\Event\CampaignEvent;
 use Mautic\CampaignBundle\Model\EventModel;
 use Mautic\CoreBundle\Event\BuilderEvent;
@@ -27,10 +26,10 @@ use MauticPlugin\CustomObjectsBundle\Entity\CustomObject;
 use MauticPlugin\CustomObjectsBundle\Event\CustomItemListDbalQueryEvent;
 use MauticPlugin\CustomObjectsBundle\EventListener\TokenSubscriber;
 use MauticPlugin\CustomObjectsBundle\Exception\NotFoundException;
+use MauticPlugin\CustomObjectsBundle\Helper\ContactFilterMatcher;
 use MauticPlugin\CustomObjectsBundle\Helper\QueryFilterHelper;
 use MauticPlugin\CustomObjectsBundle\Helper\TokenFormatter;
 use MauticPlugin\CustomObjectsBundle\Helper\TokenParser;
-use MauticPlugin\CustomObjectsBundle\Model\CustomFieldModel;
 use MauticPlugin\CustomObjectsBundle\Model\CustomItemModel;
 use MauticPlugin\CustomObjectsBundle\Model\CustomObjectModel;
 use MauticPlugin\CustomObjectsBundle\Provider\ConfigProvider;
@@ -38,39 +37,34 @@ use MauticPlugin\CustomObjectsBundle\Segment\Query\Filter\QueryFilterFactory;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcher;
-use Symfony\Contracts\Translation\TranslatorInterface;
+use Mautic\CoreBundle\Translation\Translator;
 
 class TokenSubscriberTest extends TestCase
 {
     /**
-     * @var ConfigProvider|MockObject
+     * @var ConfigProvider&MockObject
      */
     private $configProvider;
 
     /**
-     * @var QueryFilterHelper|MockObject
+     * @var QueryFilterHelper&MockObject
      */
     private $queryFilterHelper;
 
     /**
-     * @var QueryFilterFactory|MockObject
+     * @var QueryFilterFactory&MockObject
      */
     private $queryFilterFactory;
 
     /**
-     * @var CustomObjectModel|MockObject
+     * @var CustomObjectModel&MockObject
      */
     private $customObjectModel;
 
     /**
-     * @var CustomItemModel|MockObject
+     * @var CustomItemModel&MockObject
      */
     private $customItemModel;
-
-    /**
-     * @var CustomFieldModel|MockObject
-     */
-    private $customFieldModel;
 
     /**
      * @var TokenParser|MockObject
@@ -78,17 +72,17 @@ class TokenSubscriberTest extends TestCase
     private $tokenParser;
 
     /**
-     * @var EventModel|MockObject
+     * @var EventModel&MockObject
      */
     private $eventModel;
 
     /**
-     * @var EventDispatcher|MockObject
+     * @var EventDispatcher&MockObject
      */
     private $eventDispatcher;
 
     /**
-     * @var TokenFormatter|MockObject
+     * @var TokenFormatter&MockObject
      */
     private $tokenFormatter;
 
@@ -98,46 +92,50 @@ class TokenSubscriberTest extends TestCase
     private $subscriber;
 
     /**
-     * @var BuilderEvent|MockObject
+     * @var BuilderEvent&MockObject
      */
     private $builderEvent;
 
     /**
-     * @var EmailSendEvent|MockObject
+     * @var EmailSendEvent&MockObject
      */
     private $emailSendEvent;
 
     /**
-     * @var CustomItemListDbalQueryEvent|MockObject
+     * @var CustomItemListDbalQueryEvent&MockObject
      */
     private $customItemListDbalQueryEvent;
+
+    /**
+     * @var ContactFilterMatcher&MockObject
+     */
+    private $contactFilterMatcher;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->configProvider     = $this->createMock(ConfigProvider::class);
-        $this->queryFilterHelper  = $this->createMock(QueryFilterHelper::class);
-        $this->queryFilterFactory = $this->createMock(QueryFilterFactory::class);
-        $this->customObjectModel  = $this->createMock(CustomObjectModel::class);
-        $this->customItemModel    = $this->createMock(CustomItemModel::class);
-        $this->customFieldModel   = $this->createMock(CustomFieldModel::class);
-        $this->tokenParser        = $this->createMock(TokenParser::class);
-        $this->eventModel         = $this->createMock(EventModel::class);
-        $this->eventDispatcher    = $this->createMock(EventDispatcher::class);
-        $this->tokenFormatter     = $this->createMock(TokenFormatter::class);
-        $this->subscriber         = new TokenSubscriber(
+        $this->configProvider       = $this->createMock(ConfigProvider::class);
+        $this->queryFilterHelper    = $this->createMock(QueryFilterHelper::class);
+        $this->queryFilterFactory   = $this->createMock(QueryFilterFactory::class);
+        $this->customObjectModel    = $this->createMock(CustomObjectModel::class);
+        $this->customItemModel      = $this->createMock(CustomItemModel::class);
+        $this->tokenParser          = $this->createMock(TokenParser::class);
+        $this->eventModel           = $this->createMock(EventModel::class);
+        $this->eventDispatcher      = $this->createMock(EventDispatcher::class);
+        $this->tokenFormatter       = $this->createMock(TokenFormatter::class);
+        $this->contactFilterMatcher = $this->createMock(ContactFilterMatcher::class);
+        $this->subscriber           = new TokenSubscriber(
             $this->configProvider,
             $this->queryFilterHelper,
             $this->queryFilterFactory,
             $this->customObjectModel,
             $this->customItemModel,
-            $this->customFieldModel,
             $this->tokenParser,
             $this->eventModel,
             $this->eventDispatcher,
             $this->tokenFormatter,
-            15
+            $this->contactFilterMatcher
         );
 
         $this->builderEvent                 = $this->createMock(BuilderEvent::class);
@@ -220,24 +218,61 @@ class TokenSubscriberTest extends TestCase
         $customObject->method('getName')->willReturn($coName);
         $customField->method('getAlias')->willReturn($cfAlias);
         $customField->method('getLabel')->willReturn($cfLabel);
+        $matcher = $this->exactly(2);
 
-        $this->tokenParser
-            ->method('buildTokenWithDefaultOptions')
-            ->withConsecutive([$coAlias, 'name'], [$coAlias, $cfAlias])
-            ->willReturnOnConsecutiveCalls('token', 'token1');
+        $this->tokenParser->expects($matcher)
+            ->method('buildTokenWithDefaultOptions')->willReturnCallback(function (...$parameters) use ($matcher, $coAlias, $cfAlias) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame($coAlias, $parameters[0]);
+                $this->assertSame('name', $parameters[1]);
+                return 'token';
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame($coAlias, $parameters[0]);
+                $this->assertSame($cfAlias, $parameters[1]);
+                return 'token1';
+            }
+        });
+        $matcher = $this->exactly(2);
 
-        $this->tokenParser
-            ->method('buildTokenLabel')
-            ->withConsecutive([$coName, 'Name'], [$coName, $cfLabel])
-            ->willReturn('tokenLabel', 'tokenLabel1');
+        $this->tokenParser->expects($matcher)
+            ->method('buildTokenLabel')->willReturnCallback(function (...$parameters) use ($matcher, $coName, $cfLabel) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame($coName, $parameters[0]);
+                $this->assertSame('Name', $parameters[1]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame($coName, $parameters[0]);
+                $this->assertSame($cfLabel, $parameters[1]);
+            }
+            return 'tokenLabel';
+        });
+        $matcher = $this->exactly(2);
 
-        $this->builderEvent
-            ->method('addToken')
-            ->withConsecutive(['token', 'tokenLabel'], ['token1', 'tokenLabel1']);
+        $this->builderEvent->expects($matcher)
+            ->method('addToken')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame('token', $parameters[0]);
+                $this->assertSame('tokenLabel', $parameters[1]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame('token1', $parameters[0]);
+                $this->assertSame('tokenLabel', $parameters[1]);
+            }
+        });
+        $matcher = $this->exactly(2);
 
-        $this->builderEvent
-            ->method('addToken')
-            ->withConsecutive(['token', 'tokenLabel'], ['token1', 'tokenLabel1']);
+        $this->builderEvent->expects($matcher)
+            ->method('addToken')->willReturnCallback(function (...$parameters) use ($matcher) {
+            if ($matcher->numberOfInvocations() === 1) {
+                $this->assertSame('token', $parameters[0]);
+                $this->assertSame('tokenLabel', $parameters[1]);
+            }
+            if ($matcher->numberOfInvocations() === 2) {
+                $this->assertSame('token1', $parameters[0]);
+                $this->assertSame('tokenLabel', $parameters[1]);
+            }
+        });
 
         $this->subscriber->onBuilderBuild($this->builderEvent);
     }
@@ -260,7 +295,7 @@ class TokenSubscriberTest extends TestCase
             ->method('pluginIsEnabled')
             ->willReturn(true);
 
-        /** @var EmailSendEvent|MockObject $event */
+        /** @var EmailSendEvent&MockObject $event */
         $event = $this->createMock(EmailSendEvent::class);
         $event->expects($this->once())
             ->method('getContent')
@@ -500,7 +535,7 @@ class TokenSubscriberTest extends TestCase
             ->method('getTypeObject')
             ->willReturn(
                 new TextType(
-                    $this->createMock(TranslatorInterface::class),
+                    $this->createMock(Translator::class),
                     $this->createMock(FilterOperatorProviderInterface::class)
                 )
             );
@@ -547,27 +582,22 @@ class TokenSubscriberTest extends TestCase
                 ]
             );
 
-        $this->customItemModel->expects($this->exactly(2))
+        $matcher = $this->exactly(2);
+        $this->customItemModel->expects($matcher)
             ->method('populateCustomFields')
-            ->withConsecutive(
-                [
-                    $this->callback(function (CustomItem $customItem) {
-                        $this->assertSame(3456, $customItem->getId());
-                        $this->assertSame('Custom Item with sku field', $customItem->getName());
+            ->willReturnCallback(function (CustomItem $customItem) use ($matcher, $customItemWithField, $customItemWithoutField) {
+                if (1 === $matcher->numberOfInvocations()) {
+                    $this->assertSame(3456, $customItem->getId());
+                    $this->assertSame('Custom Item with sku field', $customItem->getName());
 
-                        return true;
-                    }),
-                ],
-                [
-                    $this->callback(function (CustomItem $customItem) {
-                        $this->assertSame(4567, $customItem->getId());
-                        $this->assertSame('Custom Item without sku field', $customItem->getName());
+                    return $customItemWithField;
+                }
 
-                        return true;
-                    }),
-                ]
-            )
-            ->will($this->onConsecutiveCalls($customItemWithField, $customItemWithoutField));
+                $this->assertSame(4567, $customItem->getId());
+                $this->assertSame('Custom Item without sku field', $customItem->getName());
+
+                return $customItemWithoutField;
+            });
 
         $this->subscriber->decodeTokens($emailSendEvent);
 
@@ -647,7 +677,7 @@ class TokenSubscriberTest extends TestCase
             ->method('getTypeObject')
             ->willReturn(
                 new TextType(
-                    $this->createMock(TranslatorInterface::class),
+                    $this->createMock(Translator::class),
                     $this->createMock(FilterOperatorProviderInterface::class)
                 )
             );
@@ -702,27 +732,22 @@ class TokenSubscriberTest extends TestCase
                 ]
             );
 
-        $this->customItemModel->expects($this->exactly(2))
+        $matcher = $this->exactly(2);
+        $this->customItemModel->expects($matcher)
             ->method('populateCustomFields')
-            ->withConsecutive(
-                [
-                    $this->callback(function (CustomItem $customItem) {
-                        $this->assertSame(3456, $customItem->getId());
-                        $this->assertSame('Custom Item with sku field', $customItem->getName());
+            ->willReturnCallback(function (CustomItem $customItem) use ($matcher, $customItemWithField, $customItemWithoutField) {
+                if (1 === $matcher->numberOfInvocations()) {
+                    $this->assertSame(3456, $customItem->getId());
+                    $this->assertSame('Custom Item with sku field', $customItem->getName());
 
-                        return true;
-                    }),
-                ],
-                [
-                    $this->callback(function (CustomItem $customItem) {
-                        $this->assertSame(4567, $customItem->getId());
-                        $this->assertSame('Custom Item without sku field', $customItem->getName());
+                    return $customItemWithField;
+                }
 
-                        return true;
-                    }),
-                ]
-            )
-            ->will($this->onConsecutiveCalls($customItemWithField, $customItemWithoutField));
+                $this->assertSame(4567, $customItem->getId());
+                $this->assertSame('Custom Item without sku field', $customItem->getName());
+
+                return $customItemWithoutField;
+            });
 
         $this->subscriber->decodeTokens($emailSendEvent);
 
@@ -756,7 +781,7 @@ class TokenSubscriberTest extends TestCase
         $this->constructWithDependencies();
 
         $queryBuilder  = $this->createMock(QueryBuilder::class);
-        $campaignEvent = $this->createMock(CampaignEvent::class);
+        $campaignEvent = $this->createMock(\Mautic\CampaignBundle\Entity\Event::class);
         $token         = $this->tokenParser->findTokens('{custom-object=product:sku | where=segment-filter |order=latest|limit=1 | default=No thing}')->current();
         $email         = $this->createMock(Email::class);
 
@@ -797,7 +822,7 @@ class TokenSubscriberTest extends TestCase
         $this->constructWithDependencies();
 
         $queryBuilder  = $this->createMock(QueryBuilder::class);
-        $campaignEvent = $this->createMock(Event::class);
+        $campaignEvent = $this->createMock(\Mautic\CampaignBundle\Entity\Event::class);
         $token         = $this->tokenParser->findTokens('{custom-object=product:sku | where=segment-filter |order=latest|limit=1 | default=No thing}')->current();
         $campaign      = $this->createMock(Campaign::class);
 
@@ -841,26 +866,26 @@ class TokenSubscriberTest extends TestCase
      */
     private function constructWithDependencies(): void
     {
-        $this->configProvider     = $this->createMock(ConfigProvider::class);
-        $this->queryFilterHelper  = $this->createMock(QueryFilterHelper::class);
-        $this->queryFilterFactory = $this->createMock(QueryFilterFactory::class);
-        $this->customObjectModel  = $this->createMock(CustomObjectModel::class);
-        $this->customItemModel    = $this->createMock(CustomItemModel::class);
-        $this->tokenParser        = new TokenParser();
-        $this->eventModel         = $this->createMock(EventModel::class);
-        $this->eventDispatcher    = $this->createMock(EventDispatcher::class);
-        $this->subscriber         = new TokenSubscriber(
+        $this->configProvider       = $this->createMock(ConfigProvider::class);
+        $this->queryFilterHelper    = $this->createMock(QueryFilterHelper::class);
+        $this->queryFilterFactory   = $this->createMock(QueryFilterFactory::class);
+        $this->customObjectModel    = $this->createMock(CustomObjectModel::class);
+        $this->customItemModel      = $this->createMock(CustomItemModel::class);
+        $this->tokenParser          = new TokenParser();
+        $this->eventModel           = $this->createMock(EventModel::class);
+        $this->eventDispatcher      = $this->createMock(EventDispatcher::class);
+        $this->contactFilterMatcher = $this->createMock(ContactFilterMatcher::class);
+        $this->subscriber           = new TokenSubscriber(
             $this->configProvider,
             $this->queryFilterHelper,
             $this->queryFilterFactory,
             $this->customObjectModel,
             $this->customItemModel,
-            $this->customFieldModel,
             $this->tokenParser,
             $this->eventModel,
             $this->eventDispatcher,
             new TokenFormatter(),
-            15
+            $this->contactFilterMatcher
         );
     }
 }

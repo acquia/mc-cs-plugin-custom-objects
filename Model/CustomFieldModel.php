@@ -4,40 +4,53 @@ declare(strict_types=1);
 
 namespace MauticPlugin\CustomObjectsBundle\Model;
 
-use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\LoggerInterface;
+use Doctrine\ORM\EntityManager;
+use Mautic\CoreBundle\Model\FormModel;
+use Mautic\CoreBundle\Helper\UserHelper;
 use Doctrine\ORM\Tools\Pagination\Paginator;
+use Mautic\CoreBundle\Helper\DateTimeHelper;
+use Mautic\CoreBundle\Translation\Translator;
 use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
-use Mautic\CoreBundle\Helper\DateTimeHelper;
-use Mautic\CoreBundle\Helper\UserHelper;
-use Mautic\CoreBundle\Model\FormModel;
-use Mautic\CoreBundle\Security\Permissions\CorePermissions;
-use Mautic\CoreBundle\Translation\Translator;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomField;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomObject;
-use MauticPlugin\CustomObjectsBundle\Exception\ForbiddenException;
-use MauticPlugin\CustomObjectsBundle\Exception\NotFoundException;
-use MauticPlugin\CustomObjectsBundle\Provider\CustomFieldPermissionProvider;
-use MauticPlugin\CustomObjectsBundle\Repository\CustomFieldRepository;
-use Psr\Log\LoggerInterface;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use MauticPlugin\CustomObjectsBundle\Exception\NotFoundException;
+use MauticPlugin\CustomObjectsBundle\Exception\ForbiddenException;
+use MauticPlugin\CustomObjectsBundle\Repository\CustomFieldRepository;
+use MauticPlugin\CustomObjectsBundle\Provider\CustomFieldPermissionProvider;
 
 class CustomFieldModel extends FormModel
 {
+    /**
+     * @var CustomFieldRepository
+     */
+    private $customFieldRepository;
+
+    /**
+     * @var CustomFieldPermissionProvider
+     */
+    private $permissionProvider;
+
     public function __construct(
-        EntityManagerInterface $em,
+        CustomFieldRepository $customFieldRepository,
+        CustomFieldPermissionProvider $permissionProvider,
+        UserHelper $userHelper,
+        EntityManager $entityManager,
         CorePermissions $security,
         EventDispatcherInterface $dispatcher,
         UrlGeneratorInterface $router,
         Translator $translator,
-        UserHelper $userHelper,
-        LoggerInterface $logger,
+        LoggerInterface $mauticLogger,
         CoreParametersHelper $coreParametersHelper,
-        private CustomFieldRepository $customFieldRepository,
-        private CustomFieldPermissionProvider $permissionProvider,
     ) {
-        parent::__construct($em, $security, $dispatcher, $router, $translator, $userHelper, $logger, $coreParametersHelper);
+        $this->customFieldRepository = $customFieldRepository;
+        $this->permissionProvider    = $permissionProvider;
+        $this->userHelper            = $userHelper;
+        parent::__construct($entityManager, $security, $dispatcher, $router, $translator, $userHelper, $mauticLogger, $coreParametersHelper);
     }
 
     public function setMetadata(CustomField $entity): CustomField
@@ -179,7 +192,7 @@ class CustomFieldModel extends FormModel
     {
         try {
             $this->permissionProvider->isGranted('viewother');
-        } catch (ForbiddenException) {
+        } catch (ForbiddenException $e) {
             if (!isset($args['filter'])) {
                 $args['filter'] = [];
             }

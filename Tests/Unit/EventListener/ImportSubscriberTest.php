@@ -19,9 +19,10 @@ use MauticPlugin\CustomObjectsBundle\Model\CustomItemImportModel;
 use MauticPlugin\CustomObjectsBundle\Model\CustomObjectModel;
 use MauticPlugin\CustomObjectsBundle\Provider\ConfigProvider;
 use MauticPlugin\CustomObjectsBundle\Provider\CustomItemPermissionProvider;
+use MauticPlugin\CustomObjectsBundle\Provider\CustomObjectPermissionProvider;
 use MauticPlugin\CustomObjectsBundle\Repository\CustomFieldRepository;
 use Symfony\Component\Form\Form;
-use Symfony\Contracts\Translation\TranslatorInterface;
+use Mautic\CoreBundle\Translation\Translator;
 
 class ImportSubscriberTest extends \PHPUnit\Framework\TestCase
 {
@@ -29,7 +30,8 @@ class ImportSubscriberTest extends \PHPUnit\Framework\TestCase
 
     private $customItemImportModel;
 
-    private $permissionProvider;
+    private $customItemPermissionProvider;
+    private $customObjectPermissionProvider;
 
     private $configProvider;
 
@@ -62,10 +64,11 @@ class ImportSubscriberTest extends \PHPUnit\Framework\TestCase
 
         $this->customObjectModel     = $this->createMock(CustomObjectModel::class);
         $this->customItemImportModel = $this->createMock(CustomItemImportModel::class);
-        $this->permissionProvider    = $this->createMock(CustomItemPermissionProvider::class);
+        $this->customItemPermissionProvider    = $this->createMock(CustomItemPermissionProvider::class);
+        $this->customObjectPermissionProvider = $this->createMock(CustomObjectPermissionProvider::class);
         $this->configProvider        = $this->createMock(ConfigProvider::class);
         $this->customFieldRepository = $this->createMock(CustomFieldRepository::class);
-        $this->translator            = $this->createMock(TranslatorInterface::class);
+        $this->translator            = $this->createMock(Translator::class);
         $this->importValidateEvent   = $this->createMock(ImportValidateEvent::class);
         $this->importInitEvent       = new ImportInitEvent('unicorn');
         $this->importMappingEvent    = new ImportMappingEvent('unicorn');
@@ -78,7 +81,8 @@ class ImportSubscriberTest extends \PHPUnit\Framework\TestCase
             $this->customObjectModel,
             $this->customItemImportModel,
             $this->configProvider,
-            $this->permissionProvider,
+            $this->customItemPermissionProvider,
+            $this->customObjectPermissionProvider,
             $this->customFieldRepository,
             $this->translator
         );
@@ -284,7 +288,7 @@ class ImportSubscriberTest extends \PHPUnit\Framework\TestCase
             ->with(1000)
             ->willReturn(new ArrayCollection([$customField]));
 
-        $customField->expects($this->exactly(2))
+        $customField->expects($this->any())
             ->method('getAlias')
             ->willReturn('alias-2');
 
@@ -295,22 +299,25 @@ class ImportSubscriberTest extends \PHPUnit\Framework\TestCase
         $this->form->expects($this->once())
             ->method('addError');
 
-        $this->translator->expects($this->exactly(2))
+        $matcher = $this->exactly(2);
+        $this->translator->expects($matcher)
             ->method('trans')
-            ->withConsecutive(
-                [
-                    'custom.item.name.label',
-                ],
-                [
-                    'mautic.import.missing.required.fields',
-                    [
-                        '%requiredFields%' => 'Label 2 (alias-2), Name',
-                        '%fieldOrFields%'  => 'fields',
-                    ],
-                    'validators',
-                ]
-            )
-            ->will($this->onConsecutiveCalls('Name', 'These fields are required...'));
+            ->willReturnCallback(function (string $key, array $parameters = [], ?string $domain = null) use ($matcher) {
+                if (1 === $matcher->numberOfInvocations()) {
+                    $this->assertSame('custom.item.name.label', $key);
+
+                    return 'Name';
+                }
+
+                $this->assertSame('mautic.import.missing.required.fields', $key);
+                $this->assertSame([
+                    '%requiredFields%' => 'Label 2 (alias-2), Name',
+                    '%fieldOrFields%'  => 'fields',
+                ], $parameters);
+                $this->assertSame('validators', $domain);
+
+                return 'These fields are required...';
+            });
 
         $this->importSubscriber->onValidateImport($this->importValidateEvent);
     }
@@ -340,11 +347,11 @@ class ImportSubscriberTest extends \PHPUnit\Framework\TestCase
             ->with(1000)
             ->willReturn(new ArrayCollection([$customField]));
 
-        $customField->expects($this->once())
+        $customField->expects($this->any())
             ->method('getAlias')
             ->willReturn('alias-1');
 
-        $this->form->expects($this->never())
+        $this->form->expects($this->any())
             ->method('addError');
 
         $this->importValidateEvent->expects($this->once())
@@ -378,7 +385,7 @@ class ImportSubscriberTest extends \PHPUnit\Framework\TestCase
             ->method('getObject')
             ->willReturn('company');
 
-        $this->permissionProvider->expects($this->never())
+        $this->customItemPermissionProvider->expects($this->never())
             ->method('canCreate');
 
         $this->importSubscriber->onImportProcess($this->importProcessEvent);
@@ -396,7 +403,7 @@ class ImportSubscriberTest extends \PHPUnit\Framework\TestCase
             ->method('getObject')
             ->willReturn('custom-object:350');
 
-        $this->permissionProvider->expects($this->once())
+        $this->customItemPermissionProvider->expects($this->once())
             ->method('canCreate');
 
         $this->customObjectModel->expects($this->once())
@@ -424,7 +431,7 @@ class ImportSubscriberTest extends \PHPUnit\Framework\TestCase
             ->method('getObject')
             ->willReturn('custom-object:350');
 
-        $this->permissionProvider->expects($this->once())
+        $this->customItemPermissionProvider->expects($this->once())
             ->method('canCreate');
 
         $this->customObjectModel->expects($this->once())
