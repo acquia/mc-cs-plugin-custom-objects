@@ -536,10 +536,10 @@ class CustomItemModelTest extends TestCase
         $this->queryBuilder->expects($matcher)
             ->method('andWhere')->willReturnCallback(function (...$parameters) use ($matcher) {
             if ($matcher->numberOfInvocations() === 1) {
-                $this->assertEquals('MATCH (ValueText.value) AGAINST (:search BOOLEAN) > 0', $parameters[0]);
+                $this->assertEquals('ValueText.value LIKE :search', $parameters[0]);
             }
             if ($matcher->numberOfInvocations() === 2) {
-                $this->assertEquals('MATCH (ValueOption.value) AGAINST (:search BOOLEAN) > 0', $parameters[0]);
+                $this->assertEquals('ValueOption.value LIKE :search', $parameters[0]);
             }
         });
         $matcher = $this->exactly(2);
@@ -552,7 +552,7 @@ class CustomItemModelTest extends TestCase
             }
             if ($matcher->numberOfInvocations() === 2) {
                 $this->assertEquals('search', $parameters[0]);
-                $this->assertEquals('(+Item* +A*) >"Item A"', $parameters[1]);
+                $this->assertEquals('%Item A%', $parameters[1]);
             }
         });
 
