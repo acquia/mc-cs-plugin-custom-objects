@@ -72,6 +72,8 @@ jobs:
           cp .github/ci-files/local.php app/config/local.php
 
       - name: Install Node dependencies and build assets
+        env:
+          DB_PORT: ${{ job.services.database.ports[3306] }}
         run: |
           npm ci --prefer-offline --no-audit --no-fund
           php bin/console sass:build
