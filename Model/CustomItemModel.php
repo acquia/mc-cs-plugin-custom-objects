@@ -15,7 +15,6 @@ use Mautic\CoreBundle\Translation\Translator;
 use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use MauticPlugin\CustomObjectsBundle\DTO\TableConfig;
-use Mautic\CoreBundle\Doctrine\Helper\FulltextKeyword;
 use MauticPlugin\CustomObjectsBundle\CustomItemEvents;
 use MauticPlugin\CustomObjectsBundle\Entity\CustomItem;
 use Doctrine\DBAL\Query\QueryBuilder as DbalQueryBuilder;
@@ -444,20 +443,20 @@ class CustomItemModel extends FormModel
         $valueTextBuilder = $this->entityManager->createQueryBuilder();
         $valueTextBuilder->select('IDENTITY(ValueText.customItem)');
         $valueTextBuilder->from(CustomFieldValueText::class, 'ValueText');
-        $valueTextBuilder->andWhere('MATCH (ValueText.value) AGAINST (:search BOOLEAN) > 0');
+        $valueTextBuilder->andWhere('ValueText.value LIKE :search');
 
         $valueOptionBuilder = $this->entityManager->createQueryBuilder();
         $valueOptionBuilder->select('IDENTITY(ValueOption.customItem)');
         $valueOptionBuilder->from(CustomFieldValueOption::class, 'ValueOption');
-        $valueOptionBuilder->andWhere('MATCH (ValueOption.value) AGAINST (:search BOOLEAN) > 0');
+        $valueOptionBuilder->andWhere('ValueOption.value LIKE :search');
 
         $exprBuilder = $queryBuilder->expr();
         $orCondition = $exprBuilder->orX();
-        $orCondition->add('MATCH ('.CustomItem::TABLE_ALIAS.'.name) AGAINST (:search BOOLEAN) > 0');
+        $orCondition->add(CustomItem::TABLE_ALIAS.'.name LIKE :search');
         $orCondition->add($exprBuilder->in(CustomItem::TABLE_ALIAS.'.id', $valueTextBuilder->getDQL()));
         $orCondition->add($exprBuilder->in(CustomItem::TABLE_ALIAS.'.id', $valueOptionBuilder->getDQL()));
 
         $queryBuilder->andWhere($orCondition);
-        $queryBuilder->setParameter('search', (string) new FulltextKeyword($search));
+        $queryBuilder->setParameter('search', '%'.$search.'%');
     }
 }

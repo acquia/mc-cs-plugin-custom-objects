@@ -1,6 +1,6 @@
 {% set customFieldEntity = customField.vars.data %}
 {% set order = customField.vars.value.getOrder() %}
-{% set postedCustomObject = app.request is defined and app.request ? app.request.request.get('custom_object')|default({}) : {} %}
+{% set postedCustomObject = app.request is defined and app.request ? app.request.request.all('custom_object')|default({}) : {} %}
 {% set postedFields = postedCustomObject.customFields|default({}) %}
 {% set postedField = postedFields[order]|default({}) %}
 {% set isDeleted = postedField.deleted is defined and postedField.deleted %}
